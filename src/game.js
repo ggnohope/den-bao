@@ -64,7 +64,7 @@ function fate(b, compact) {
   return [ours(l) ? 'me' : '', compact ? `${side(l)} sẽ thu` : `${side(l)} thu ở lượt tới`];
 }
 function paintTags() {
-  const narrow = body.classList.contains('compact'), busy = !narrow, compact = true, card = sel !== null ? CARDS[sel] : null, mine = canMove(); if ((body.classList.toggle('busy', busy), body.classList.toggle('slim', s.battles.length > (narrow ? 1 : 3))) !== paintTags.was) { paintTags.was = body.classList.contains('slim'); tagEls.forEach(e => { e._size = null; }); }
+  const narrow = body.classList.contains('compact'), busy = !narrow, compact = true, card = sel !== null ? CARDS[sel] : null, mine = canMove(); if ((body.classList.toggle('busy', busy), body.classList.toggle('slim', s.battles.length > (body.classList.contains('flat') ? 0 : narrow ? 1 : 3))) !== paintTags.was) { paintTags.was = body.classList.contains('slim'); tagEls.forEach(e => { e._size = null; }); }
   for (const [id, el] of tagEls) if (!s.battles.some(b => b.id === id)) { el._box.remove(); tagEls.delete(id); }
   for (const b of s.battles) {
     if (!View.battles.has(b.id)) continue;
@@ -87,19 +87,31 @@ const vec = new THREE.Vector3();
 function placeTags(dt) {
   if (!s || body.classList.contains('title')) return;
   const f = View.opt.free, list = [], compact = body.classList.contains('compact'), tight = compact || body.classList.contains('busy');
-  if (!compact) View.seats.forEach((q, i) => { if (!i || !seatEls[i]) return; const el = seatEls[i]; el._size ??= [el.offsetWidth, el.offsetHeight]; const p = View.toScreen(vec.copy(q.at).setY(2.35)); const [w, h] = el._size, x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), up = Math.max(f.y - 6, Math.min(f.y + f.h - h, p.y - h / 2)), y = x + w > bar.x - 4 ? Math.max(up, bar.y) : up; move(el, x, y); list.push({ x: x + w / 2, y: y + h / 2, w, h, fixed: true }); });
+  const plates = []; if (!compact) View.seats.forEach((q, i) => {
+    const el = seatEls[i]; if (!i || !el) return; const [w, h] = el._size ??= [el.offsetWidth, el.offsetHeight], p = View.toScreen(vec.copy(q.at).setY(2.35));
+    const x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), up = Math.max(f.y - 6, Math.min(f.y + f.h - h, p.y - h / 2)); plates.push({ el, x, y: x + w > bar.x - 4 ? Math.max(up, bar.y) : up, w, h, drop: 0 });
+  });
+  plates.sort((a, b) => a.y - b.y); // where two plates meet, the lower one makes room
+  plates.forEach((a, i) => { for (const b of plates.slice(0, i)) if (a.x < b.x + b.w + 2 && b.x < a.x + a.w + 2 && a.y + a.drop < b.y + b.drop + b.h + 2) a.drop = Math.min(b.y + b.drop + b.h + 2, f.y + f.h - a.h) - a.y; });
+  for (const t of plates) { const d = t.el._drop = (t.el._drop ?? t.drop) + (t.drop - (t.el._drop ?? t.drop)) * Math.min(1, dt * 14); move(t.el, t.x, t.y + d); list.push({ x: t.x + t.w / 2, y: t.y + d + t.h / 2, w: t.w, h: t.h, fixed: true }); }
+  if (f.y < bar.y - 6) list.push({ x: (bar.x + innerWidth) / 2, y: bar.y / 2, w: innerWidth - bar.x, h: bar.y, fixed: true }); // on a low screen the table reaches up beside the buttons
   for (const [id, el] of tagEls) {
     const b = View.battles.get(id); if (!b) continue; el._size ??= [el.offsetWidth, el.offsetHeight]; const [w, h] = el._size;
     const p = View.toScreen(vec.copy(b.unit.g.position).setY(b.unit.geo.height * b.unit.hull.scale.x + .15)); let y = p.y;
     for (const fl of b.fleets.values()) for (const u of fl.ships) if (!u.busy) { const q = View.toScreen(vec.copy(u.g.position).setY(u.geo.height * u.hull.scale.x)); if (Math.abs(q.x - p.x) < w * .6 + 10) y = Math.min(y, q.y); }
     list.push({ el, ship: p, x: p.x, y: Math.max(y, p.y - (compact ? 62 : 90)) - h / 2, w, h });
   }
-  const pad = tight ? 4 : 8, keep = t => { if (t.fixed) return; t.x = Math.max(6 + t.w / 2, Math.min(innerWidth - 6 - t.w / 2, t.x)); t.y = Math.max(f.y - 2 + t.h / 2, Math.min(f.y + f.h - t.h / 2, t.y)); }; list.forEach(keep);
-  for (let it = 0; it < 14; it++, list.forEach(keep)) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
-    const a = list[i], b = list[j], ox = (a.w + b.w) / 2 + pad - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + pad - Math.abs(a.y - b.y); if (ox <= 0 || oy <= 0) continue;
-    const ka = a.fixed ? 0 : b.fixed ? 1 : .5, kb = 1 - ka; if (a.fixed && b.fixed) continue;
-    const right = a.x < b.x, end = (t, plus) => !t.fixed && (plus ? t.x + t.w / 2 > innerWidth - 7 : t.x - t.w / 2 < 7), stuck = end(a, !right) || end(b, right); // at the edge of the screen there is only up or down
-    if (ox < oy && !stuck) { const d = right ? -ox : ox; a.x += d * ka; b.x -= d * kb; } else { const d = a.y < b.y ? -oy : oy; a.y += d * ka; b.y -= d * kb; }
+  // Every label takes the free place nearest to its ship: where it wants to be, or beside something that is in the way
+  const pad = tight ? 4 : 8, placed = list.filter(t => t.fixed), fitX = (t, x) => Math.max(6 + t.w / 2, Math.min(innerWidth - 6 - t.w / 2, x)), fitY = (t, y) => Math.max(f.y - 2 + t.h / 2, Math.min(f.y + f.h - t.h / 2, y));
+  for (const t of list) if (!t.fixed) {
+    const xs = [fitX(t, t.x)], ys = [fitY(t, t.y)], x0 = xs[0], y0 = ys[0]; let best = null;
+    for (const o of placed) for (const k of [-1, 1]) { xs.push(fitX(t, o.x + k * ((o.w + t.w) / 2 + pad))); ys.push(fitY(t, o.y + k * ((o.h + t.h) / 2 + pad))); }
+    for (const x of xs) for (const y of ys) {
+      let cost = Math.abs(x - x0) + Math.abs(y - y0) * (y > y0 ? 1.3 : 1); if (best && cost >= best.cost) continue; // down is worse: that is where the ship lies
+      for (const o of placed) { const ox = (o.w + t.w) / 2 + pad - 1 - Math.abs(x - o.x), oy = (o.h + t.h) / 2 + pad - 1 - Math.abs(y - o.y); if (ox > 0 && oy > 0) cost += 400 + ox * oy; }
+      if (!best || cost < best.cost) best = { x, y, cost };
+    }
+    t.x = best.x; t.y = best.y; placed.push(t);
   }
   for (const t of list) if (t.el) {
     const x = t.x - t.w / 2 - t.ship.x, y = t.y - t.h / 2 - t.ship.y, q = t.el._at ??= [x, y], k = Math.min(1, dt * 14); // eased beside its ship, so it does not trail when the table turns

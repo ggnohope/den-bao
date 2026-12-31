@@ -30,7 +30,7 @@ svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-l
 .seat.on{border-image-source:var(--t-lit);color:var(--ink);text-shadow:none;filter:drop-shadow(0 0 13px #ffb347) drop-shadow(0 3px 5px #000a)}
 .seat .bump{animation:bump .22s}@keyframes bump{50%{transform:scale(1.5)}}
 /* the box that moves; 64px of room for the shadow, see carry() in game.js */
-.mover{position:absolute;left:0;top:0;padding:64px;pointer-events:none;will-change:transform}.mover:has(>.tag.yes){z-index:2}.mover:has(>.tag.open){z-index:3}@media(hover:hover){.busy .mover:has(>.tag:hover){z-index:3}}
+.mover{position:absolute;left:0;top:0;padding:64px;pointer-events:none;will-change:transform}.mover:has(>.tag){z-index:1}.mover:has(>.tag.yes){z-index:2}.mover:has(>.tag.open){z-index:3}@media(hover:hover){.busy .mover:has(>.tag:hover){z-index:3}}
 #rivals{position:fixed;top:calc(62px + var(--top));left:var(--side);right:var(--side);display:none;gap:5px;pointer-events:none;justify-content:center}
 .compact #rivals{display:flex}.compact #rivals .seat{flex:1 1 0;max-width:210px;gap:6px;padding:0;border-width:9px;border-image-width:9px}.compact #rivals .face{width:36px;height:36px;margin:-3px 0 -3px -3px}.compact #rivals b{font-size:15px}.compact #rivals span{font-size:15px;margin-right:6px;gap:3px}
 @media(max-width:345px){.brand{display:none}#top{justify-content:center}}

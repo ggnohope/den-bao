@@ -51,12 +51,13 @@ jobs:
         env:
           BASE_URL: http://localhost:8080/
         run: |
-          mkdir -p shots/desktop-3 shots/tablet-6 shots/phone-5 shots/phone-pairs shots/online
+          mkdir -p shots/desktop-3 shots/tablet-6 shots/phone-5 shots/phone-pairs shots/phone-sideways shots/online
           # one after another: the runner has no graphics card and the test measures how long a bot turn takes
           node test/playthrough.mjs 1440 900 2 20261 shots/desktop-3
           node test/playthrough.mjs 768 1024 5 4242 shots/tablet-6
           node test/playthrough.mjs 360 740 4 777 shots/phone-5
           node test/playthrough.mjs 390 844 5 99 shots/phone-pairs teams
+          node test/playthrough.mjs 844 390 4 31 shots/phone-sideways
 
       - name: Play online, a desktop and a phone at one table, with the real CDN
         env:

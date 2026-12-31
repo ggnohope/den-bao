@@ -28,11 +28,13 @@ const settled = still => page.evaluate(async still => {
     if (!document.body.classList.contains('compact')) document.querySelectorAll('#tags .seat').forEach((el, i) => {
       const r = el.getBoundingClientRect(), f = View.opt.free, p = View.toScreen(v.copy(View.seats[i + 1].at).setY(2.35)), x = Math.max(8, Math.min(innerWidth - r.width - 8, p.x - r.width / 2)), y = Math.max(f.y - 6, Math.min(f.y + f.h - r.height, p.y - r.height / 2)), name = el.innerText.split('\n')[0];
       const buttons = [...document.querySelectorAll('#top button')].map(b => b.getBoundingClientRect()).filter(b => b.width), low = Math.max(...buttons.map(b => b.bottom));
-      if (Math.abs(r.x - x) > 2 || (Math.abs(r.y - y) > 2 && !(y < low + 5 && r.y >= low))) wrong.push(`${name} is ${Math.round(r.x - x)}, ${Math.round(r.y - y)} px from its player`);
+      if (Math.abs(r.x - x) > 2 || r.y < y - 2 || r.y > Math.max(y, low + 4) + r.height * 2 + 6) wrong.push(`${name} is ${Math.round(r.x - x)}, ${Math.round(r.y - y)} px from its player`); // lower is fine: it makes room for another plate or the buttons
       if (buttons.some(b => r.right > b.left && r.left < b.right && r.top < b.bottom && r.bottom > b.top)) wrong.push(`${name} is under a button`);
     });
     const dock = document.getElementById('dock').getBoundingClientRect(); if (Math.round(dock.bottom) !== innerHeight || dock.top < innerHeight * .3 || Math.round(dock.width) !== innerWidth) wrong.push('the hand is off the screen');
   }
+  const plates = still ? [...document.querySelectorAll('#tags .seat')] : [];
+  plates.forEach((a, i) => { for (const b of plates.slice(0, i)) { const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 6 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 6) wrong.push('two plates lie on each other'); } });
   if (still) for (const a of document.querySelectorAll('.tag')) for (const b of document.querySelectorAll('.seat, #top button')) {
     const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(), ox = Math.min(p.right, q.right) - Math.max(p.left, q.left), oy = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top);
     if (ox > 10 && oy > 10) wrong.push(`the label of battle ${a.dataset.battle} is under ${b.id || b.innerText.split('\n')[0]}`);
