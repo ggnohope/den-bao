@@ -245,7 +245,18 @@ const Art = (() => {
   }
 
   /* ── table ── walnut planks, a brass bearing ring, a rope border, a chart and tools */
-  const ellipse = (a, b, n = 72) => Array.from({ length: n }, (_, i) => new T.Vector2(a * Math.cos(i / n * TAU), b * Math.sin(i / n * TAU)));
+  // The pond is a rounded rectangle (|x/A|^P + |z/B|^P = 1), so it fills the screen better than an oval
+  const P = 3.4, reach = (c, s) => 1 / Math.pow(Math.pow(Math.abs(c), P) + Math.pow(Math.abs(s), P), 1 / P);
+  const edge = (x, z, A, B) => Math.pow(Math.abs(x / A), P) + Math.pow(Math.abs(z / B), P); // 1 on the rim
+  function rimAt(A, B, t) { // point and outward normal in direction t
+    const c = Math.cos(t), s = Math.sin(t), k = reach(c, s), x = c * k, z = s * k, nx = Math.sign(x) * Math.pow(Math.abs(x), P - 1) / A, nz = Math.sign(z) * Math.pow(Math.abs(z), P - 1) / B, l = Math.hypot(nx, nz);
+    return { x: x * A, z: z * B, nx: nx / l, nz: nz / l };
+  }
+  function rim(A, B, n) { // n points evenly spaced along the rim, starting in the east and running clockwise seen from above
+    const fine = Array.from({ length: 1441 }, (_, i) => rimAt(A, B, i / 1440 * TAU)), run = [0]; for (let i = 1; i < fine.length; i++) run.push(run[i - 1] + Math.hypot(fine[i].x - fine[i - 1].x, fine[i].z - fine[i - 1].z));
+    const out = []; let j = 0; for (let i = 0; i < n; i++) { const d = i / n * run.at(-1); while (run[j + 1] < d) j++; const f = (d - run[j]) / (run[j + 1] - run[j]), a = fine[j], b = fine[j + 1], q = { x: mix(a.x, b.x, f), z: mix(a.z, b.z, f), nx: mix(a.nx, b.nx, f), nz: mix(a.nz, b.nz, f) }, l = Math.hypot(q.nx, q.nz); q.nx /= l; q.nz /= l; out.push(q); }
+    out.length_ = run.at(-1); return out;
+  }
   let stuff; // textures and materials shared by every table size
   function materials() {
     if (stuff) return stuff; paint.userData.make(); peg.userData.make();
@@ -254,21 +265,21 @@ const Art = (() => {
       rope: new T.MeshStandardMaterial({ map: Tex.map(rp.color, { repeat: [150, 1] }), normalMap: Tex.map(rp.normal, { data: true, repeat: [150, 1] }), roughness: .95 }), coil: new T.MeshStandardMaterial({ map: Tex.map(rp.color, { repeat: [26, 1] }), normalMap: Tex.map(rp.normal, { data: true, repeat: [26, 1] }), roughness: .95 }),
       band: new T.MeshStandardMaterial({ map: Tex.map(band), bumpMap: Tex.map(band, { data: true }), bumpScale: 1.6, roughness: .38, metalness: .72 }), chart: new T.MeshStandardMaterial({ map: Tex.map(Tex.chart(1024, 768)), roughness: .93 }), paper: new T.MeshStandardMaterial({ map: pap, roughness: .93, side: T.DoubleSide }) };
   }
-  function strip(A, B, w0, w1, y, n = 180) { // flat ring that follows the ellipse at an even distance; its picture reads upright from the near side
-    const pos = [], uv = [], idx = [], nor = []; for (let i = 0; i <= n; i++) { const t = i / n * TAU, c = Math.cos(t), s = Math.sin(t), l = Math.hypot(c / A, s / B), nx = c / A / l, nz = s / B / l; for (const [w, v] of [[w0, 1], [w1, 0]]) { pos.push(A * c + nx * w, y, B * s + nz * w); uv.push(1 - i / n, v); nor.push(0, 1, 0); } if (i < n) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
+  function strip(A, B, w0, w1, y, n = 220, drop = 0) { // flat ring along the rim; its picture reads upright from the near side. drop: hang down as a wall instead
+    const pos = [], uv = [], idx = [], nor = [], R = rim(A, B, n); for (let i = 0; i <= n; i++) { const { x, z, nx, nz } = R[i % n]; for (const [w, v] of [[w0, 1], [w1, 0]]) { pos.push(x + nx * w, y - (v ? 0 : drop), z + nz * w); uv.push(1 - i / n, v); drop ? nor.push(-nx, 0, -nz) : nor.push(0, 1, 0); } if (i < n) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
   }
-  const around = (A, B, w, y) => new T.CatmullRomCurve3(Array.from({ length: 72 }, (_, i) => { const t = i / 72 * TAU, c = Math.cos(t), s = Math.sin(t), l = Math.hypot(c / A, s / B); return new T.Vector3(A * c + c / A / l * w, y, B * s + s / B / l * w); }), true);
+  const around = (A, B, w, y) => new T.CatmullRomCurve3(rim(A, B, 96).map(q => new T.Vector3(q.x + q.nx * w, y, q.z + q.nz * w)), true);
   function compass() { const g = new T.Group(), c = Tex.canvas(256, 256), x = c.getContext('2d'); x.drawImage(Tex.paper(256, 256, 171), 0, 0); x.translate(128, 128); x.strokeStyle = x.fillStyle = '#3d1a0e'; for (let i = 0; i < 72; i++) { x.save(); x.rotate(i / 72 * TAU); x.fillRect(100, -1, i % 6 ? 8 : 16, 2); x.restore(); } for (let i = 0; i < 8; i++) { x.save(); x.rotate(i / 8 * TAU); const l = i % 2 ? 52 : 88; x.fillStyle = i ? '#3d1a0e' : '#a32a19'; x.beginPath(); x.moveTo(0, -l); x.lineTo(12, 0); x.lineTo(0, 0); x.fill(); x.fillStyle = '#c79a5a'; x.beginPath(); x.moveTo(0, -l); x.lineTo(-12, 0); x.lineTo(0, 0); x.fill(); x.restore(); }
     const add = (geo, m, y, r) => { const q = new T.Mesh(geo, m); q.position.y = y; if (r) q.rotation.x = r; q.castShadow = q.receiveShadow = true; g.add(q); return q; }; add(rod(.5, .54, .2, 40), brass, .1); add(new T.TorusGeometry(.49, .05, 10, 40), brass, .21, Math.PI / 2); add(new T.CircleGeometry(.45, 40), new T.MeshStandardMaterial({ map: Tex.map(c), roughness: .5 }), .206, -Math.PI / 2); return g; }
   function table(A, B, padX, padZ, tall) {
     const g = new T.Group(), M = materials(), put = (geo, mat, cast = true) => { const m = new T.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
     const shape = new T.Shape(), n = 80, ox = A + padX, oz = B + padZ, pw = .34;
     for (let i = 0; i <= n; i++) { const t = i / n * TAU, c = Math.cos(t), s = Math.sin(t), x = Math.sign(c) * Math.pow(Math.abs(c), pw) * ox, y = Math.sign(s) * Math.pow(Math.abs(s), pw) * oz; i ? shape.lineTo(x, y) : shape.moveTo(x, y); }
-    shape.holes.push(new T.Path(ellipse(A, B, 96).reverse()));
+    shape.holes.push(new T.Path(rim(A, B, 120).map(q => new T.Vector2(q.x, q.z)).reverse()));
     const top = put(new T.ExtrudeGeometry(shape, { depth: .7, bevelEnabled: true, bevelThickness: .12, bevelSize: .12, bevelOffset: -.12, bevelSegments: 3, curveSegments: 1 }), M.wood, false); top.rotation.x = -Math.PI / 2; top.position.y = TOP - .82;
     put(new T.TubeGeometry(around(A, B, .03, TOP), 150, .11, 10, true), brass); put(strip(A, B, .1, .74, TOP + .014), M.band, false); put(new T.TubeGeometry(around(A, B, .86, TOP + .05), 170, .115, 9, true), M.rope);
-    const wall = new T.Mesh(new T.CylinderGeometry(1, .98, .9, 80, 1, true), new T.MeshStandardMaterial({ color: '#5a3a1c', roughness: .45, metalness: .5, side: T.BackSide })); wall.scale.set(A, 1, B); wall.position.y = TOP - .45; g.add(wall);
+    const wall = new T.Mesh(strip(A, B, 0, 0, TOP, 160, .9), new T.MeshStandardMaterial({ color: '#5a3a1c', roughness: .45, metalness: .5, side: T.DoubleSide })); g.add(wall);
     // the chart lies under the discard pile; tools stand in the far corners
     const lay = (m, x, z, r, y = .008) => { m.position.set(x, TOP + y, z); m.rotation.y = r; return m; }, cx = tall ? ox - 1.5 : ox - 2.1, cz = tall ? oz - 1.3 : oz - 1.5;
     const sheet = new T.PlaneGeometry(4.6, 3.45, 16, 12).rotateX(-Math.PI / 2), sp = sheet.attributes.position; for (let i = 0; i < sp.count; i++) { const u = sp.getX(i) / 2.3, v = sp.getZ(i) / 1.72; sp.setY(i, Math.pow(Math.max(0, Math.abs(u) - .72) / .28, 2) * .16 + Math.pow(Math.max(0, Math.abs(v) - .8) / .2, 2) * .07); } sheet.computeVertexNormals();
@@ -284,27 +295,27 @@ const Art = (() => {
   const waterUniforms = { uTime: { value: 0 }, uCalm: { value: 1 }, uSize: { value: new T.Vector2(9, 5.6) }, uNorm: { value: null }, uFoam: { value: null } };
   const waterMaps = () => { if (waterUniforms.uNorm.value) return; const w = Tex.water(); waterUniforms.uNorm.value = Tex.map(w.normal, { data: true }); waterUniforms.uFoam.value = Tex.map(w.foam, { data: true }); };
   function waterHeight(x, z) {
-    const t = waterUniforms.uTime.value, A = waterUniforms.uSize.value.x, B = waterUniforms.uSize.value.y, e = Math.min(1, Math.max(0, 1 - (x * x / (A * A) + z * z / (B * B))) * 4 + .15);
+    const t = waterUniforms.uTime.value, A = waterUniforms.uSize.value.x, B = waterUniforms.uSize.value.y, e = Math.min(1, Math.max(0, 1 - edge(x, z, A, B)) * 4 + .15);
     let h = 0; for (const [kx, kz, s, a] of WAVES) h += Math.sin(x * kx + z * kz + t * s) * a; return h * e * waterUniforms.uCalm.value;
   }
   function sea(A, B) {
     waterUniforms.uSize.value.set(A, B);
     const nx = Math.round(A * 5), nz = Math.round(B * 5), g = new T.PlaneGeometry(2, 2, nx, nz), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const u = p.getX(i), v = p.getY(i); p.setXYZ(i, u * Math.sqrt(1 - v * v / 2) * A, 0, -v * Math.sqrt(1 - u * u / 2) * B); }
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i), v = p.getY(i), r = Math.max(Math.abs(u), Math.abs(v)), k = r ? reach(u / r, v / r) : 0; p.setXYZ(i, u * k * A, 0, -v * k * B); }
     waterMaps(); const m = new T.MeshStandardMaterial({ color: '#ffffff', roughness: .2, metalness: 0 });
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, waterUniforms);
       const sum = f => WAVES.map(([a, b, c, d], i) => f(`w${i}`, d.toFixed(4), a.toFixed(3), b.toFixed(3))).join(' + ');
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime, uCalm; uniform vec2 uSize; varying vec3 vSea; varying float vEdge;')
-        .replace('#include <beginnormal_vertex>', `vec2 q = position.xz / uSize; vEdge = dot(q, q); float e = min(1., max(0., 1. - vEdge) * 4. + .15) * uCalm;
+        .replace('#include <beginnormal_vertex>', `vec2 q = abs(position.xz / uSize); vEdge = pow(q.x, ${P.toFixed(1)}) + pow(q.y, ${P.toFixed(1)}); float e = min(1., max(0., 1. - vEdge) * 4. + .15) * uCalm;
         ${WAVES.map(([a, b, c], i) => `float w${i} = position.x*${a.toFixed(3)} + position.z*${b.toFixed(3)} + uTime*${c.toFixed(3)};`).join(' ')}
         vec3 objectNormal = normalize(vec3(-(${sum((w, d, a) => `cos(${w})*${d}*${a}`).replaceAll('*-', '*-')}) * e, 1., -(${sum((w, d, a, b) => `cos(${w})*${d}*(${b})`)}) * e));`)
         .replace('#include <begin_vertex>', `float hh = ${sum((w, d) => `sin(${w})*${d}`)}; vec3 transformed = position + vec3(0., hh * e, 0.); vSea = vec3(position.x, hh, position.z);`);
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uTime, uCalm; uniform sampler2D uNorm, uFoam; varying vec3 vSea; varying float vEdge;')
         .replace('#include <color_fragment>', `vec2 p2 = vSea.xz; vec3 n1 = texture2D(uNorm, p2 * .085 + uTime * vec2(.0075, .0045)).xyz * 2. - 1., n2 = texture2D(uNorm, p2.yx * .19 + uTime * vec2(-.011, .009)).xyz * 2. - 1.;
         vec2 rip = n1.xy * .62 + n2.yx * .42; float k = smoothstep(-.06, .06, vSea.y), cloud = texture2D(uFoam, p2 * .035 + uTime * .002).g, shore = vEdge + (cloud - .5) * .10;
-        vec3 paintC = mix(vec3(.0025, .022, .034), vec3(.008, .078, .092), .12 + k * .38 + smoothstep(.25, 1., vEdge) * .30 + (cloud - .5) * .5);
-        float lace = texture2D(uFoam, p2 * .17 + rip * .035 + uTime * vec2(.003, -.004)).r, foam = clamp(lace * (smoothstep(.86, 1., shore) * 1.35 + smoothstep(.66, .98, cloud + k * .16) * .16), 0., 1.);
+        vec3 paintC = mix(vec3(.0025, .022, .034), vec3(.008, .078, .092), .12 + k * .38 + smoothstep(.1, 1., vEdge) * .30 + (cloud - .5) * .5);
+        float lace = texture2D(uFoam, p2 * .17 + rip * .035 + uTime * vec2(.003, -.004)).r, foam = clamp(lace * (smoothstep(.80, 1., shore) * 1.35 + smoothstep(.66, .98, cloud + k * .16) * .16), 0., 1.);
         diffuseColor.rgb = mix(paintC, vec3(.50, .62, .58), foam);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.17, .85, foam);')
         .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(rip.x * .62, 0., rip.y * .62, 0.)).xyz);');
@@ -341,5 +352,5 @@ const Art = (() => {
   /* ── bài úp ── */
   const cardFace = () => { const c = Tex.paper(192, 272, 181), g = c.getContext('2d'); g.strokeStyle = '#7a4a22'; g.lineWidth = 7; g.strokeRect(13, 13, 166, 246); g.lineWidth = 2; g.strokeRect(22, 22, 148, 228); g.fillStyle = '#7a4a22'; g.globalAlpha = .75; g.fill(new Path2D('M96 86c26 0 42 18 42 42 0 14-7 23-15 29v17H69v-17c-8-6-15-15-15-29 0-24 16-42 42-42zM78 122a11 11 0 1 0 .1 0zM114 122a11 11 0 1 0 .1 0zM96 142l-7 13h14z'), 'evenodd'); return Tex.map(c); };
   const cardBack = () => { const c = Tex.leather(256), o = Tex.canvas(192, 272), g = o.getContext('2d'); g.drawImage(c, 0, 0, 192, 256, 0, 0, 192, 272); g.strokeStyle = '#e0a748'; g.lineWidth = 6; g.strokeRect(12, 12, 168, 248); g.lineWidth = 2; g.strokeRect(21, 21, 150, 230); for (let i = 0; i < 5; i++) { g.globalAlpha = 1 - i * .16; g.beginPath(); g.arc(96, 136, 24 + i * 11, 0, TAU); g.stroke(); } g.globalAlpha = 1; g.fillStyle = '#ffcc66'; g.beginPath(); g.ellipse(96, 136, 9, 18, 0, 0, TAU); g.fill(); return Tex.map(o); };
-  return { T, TOP, Kit, box, rod, ball, clamp, mix, paint, peg, metal, brass, gold, materials, sailMat, glow, merchant, pirate, doll, captainDoll, admiralDoll, lantern, table, sea, night, cardBack, cardFace, waterHeight, waterUniforms, emblem, rand };
+  return { T, TOP, edge, rimAt, Kit, box, rod, ball, clamp, mix, paint, peg, metal, brass, gold, materials, sailMat, glow, merchant, pirate, doll, captainDoll, admiralDoll, lantern, table, sea, night, cardBack, cardFace, waterHeight, waterUniforms, emblem, rand };
 })();

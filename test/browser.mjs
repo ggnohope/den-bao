@@ -30,6 +30,7 @@ export async function openPage(browser, { width = 1440, height = 900, touch = fa
   });
   await page.addInitScript(p => localStorage.getItem('denbao.prefs') || localStorage.setItem('denbao.prefs', JSON.stringify(p)), prefs);
   await page.goto(base);
-  await page.waitForFunction(() => window.denBao && !document.getElementById('load'), null, { timeout: 120000 });
+  await page.waitForFunction(() => window.denBao && !document.getElementById('load'), null, { timeout: +process.env.BOOT_MS || 120000 })
+    .catch(e => { throw new Error(`the game did not start: ${e.message}\n${errors.join('\n')}`); });
   return { page, errors };
 }

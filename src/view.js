@@ -35,16 +35,22 @@ const View = (() => {
     requestAnimationFrame(loop);
   }
 
+  // The pond takes the shape of the free part of the screen, and more water when five or six sit down
+  function pond(t) {
+    const f = opt.free, m = margin(t), r = Math.min(2.2, Math.max(.4, f.h / f.w / Math.sin(home(t).pitch))), water = (t ? 46 : 58) * (players > 4 ? 1.22 : 1);
+    const b = r * m.x - m.z, a = (-b + Math.sqrt(b * b + 4 * r * water)) / (2 * r); // a * (r * (a + m.x) - m.z) = water
+    return [a, Math.max(a * .42, water / a)];
+  }
+  const margin = t => (t ? { x: .35, z: 1.55 } : { x: 2, z: 2 }); // rim and seats that must stay in view
   const ANGLES = {
     wide: { 1: [270], 2: [226, 314], 3: [188, 270, 352], 4: [180, 238, 302, 360], 5: [172, 219, 270, 321, 368] },
-    tall: { 1: [270], 2: [238, 302], 3: [208, 270, 332], 4: [196, 247, 293, 344], 5: [184, 226, 270, 314, 356] },
+    tall: { 1: [270], 2: [238, 302], 3: [208, 270, 332], 4: [196, 247, 293, 344], 5: [196, 238, 270, 302, 344] },
   };
   function layout() {
     W = innerWidth; H = innerHeight; gl.setSize(W, H, false); cam.aspect = W / H;
-    const t = H > W * 1.05;
-    if (world && t === tall && world.n === players) return fit();
-    tall = t; const big = players > 4; // five and six sit at the extended table
-    [A, B] = tall ? (big ? [5.8, 7.8] : [5.2, 7]) : big ? [10.4, 6.3] : [9, 5.6]; S = tall ? 1.42 : 1.36;
+    const t = H > W * 1.05, size = pond(t);
+    if (world && t === tall && world.n === players && Math.abs(Math.log(size[0] / A)) < .06 && Math.abs(Math.log(size[1] / B)) < .06) return fit();
+    tall = t; [A, B] = size;
     const keep = [...battles.values()], stacks = seats.map(s => s.gold);
     if (world) scene.remove(world.g);
     const g = new T.Group(); world = { g, n: players }; scene.add(g);
@@ -54,8 +60,8 @@ const View = (() => {
     seats.length = 0;
     const angles = [90, ...(ANGLES[tall ? 'tall' : 'wide'][players - 1] || [])];
     angles.forEach((deg, i) => {
-      const a = deg * Math.PI / 180, dir = V(Math.cos(a), 0, Math.sin(a)), out = V(Math.cos(a) / A, 0, Math.sin(a) / B).normalize(), side = V(-out.z, 0, out.x);
-      const at = V(A * dir.x, TOP, B * dir.z).addScaledVector(out, 1.62);
+      const a = deg * Math.PI / 180, q = Art.rimAt(A, B, a), out = V(q.nx, 0, q.nz), side = V(-out.z, 0, out.x);
+      const at = V(q.x, TOP, q.z).addScaledVector(out, 1.62);
       const doll = new T.Mesh(Art.doll(DOLLS[i]), Art.peg); doll.castShadow = doll.receiveShadow = true; doll.scale.setScalar(1.3); doll.position.copy(at); doll.rotation.y = i ? Math.atan2(-at.x * .5, 6 - at.z) : Math.PI;
       const lan = Art.lantern(); lan.g.position.copy(at).addScaledVector(side, (i ? -1 : 1) * .86); lan.g.scale.setScalar(1.1);
       g.add(doll, lan.g); seats.push({ i, a, out, side: side.clone().multiplyScalar(i ? 1 : -1), at, doll, lan, gold: stacks[i] || 0 });
@@ -67,8 +73,8 @@ const View = (() => {
     piles.deck = pile(px, back); piles.deck.position.z = pz + .95; piles.deck.rotation.y = -.35; piles.drop = pile(-px, front); piles.drop.position.z = pz + .95; piles.drop.rotation.y = .4;
     setPiles(piles.n?.[0] ?? 0, piles.n?.[1] ?? 0);
     // the table was rebuilt (rotated phone, resized window): move every piece onto the new one
-    for (const u of units) { g.add(u.g); u.hull.scale.setScalar(S); u.L = u.geo.L * S; } for (const c of coins) if (c.seat) c.seat = seats[c.seat.i];
-    for (const b of keep) b.slot = null; for (const b of keep) { b.L = b.unit.L; b.pos.copy(slotFor(b.owner)); b.slot = b.pos; b.unit.to.copy(b.pos); arrange(b); }
+    for (const u of units) g.add(u.g); for (const c of coins) if (c.seat) c.seat = seats[c.seat.i];
+    settle();
     for (const u of units) if (!u.busy) { u.g.position.copy(u.to); u.h = u.hTo; }
     fit();
   }
@@ -76,12 +82,12 @@ const View = (() => {
 
   /* ── camera ── fit the table into the space the interface leaves free */
   const eye = { yaw: 0, pitch: .8, zoom: 1, dist: 30, focus: V(0, 0, 0), k: 0, kTo: 0, focusTo: V(0, 0, 0), cur: null, sx: 0, sy: 0, moved: false };
-  const home = () => ({ yaw: 0, pitch: tall ? .98 : .83, zoom: 1 });
+  const home = (t = tall) => ({ yaw: 0, pitch: t ? 1.1 : .88, zoom: 1 });
   function place(yaw, pitch, dist, target) { cam.position.set(target.x + dist * Math.sin(yaw) * Math.cos(pitch), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(yaw) * Math.cos(pitch)); cam.lookAt(target); }
   function fit() {
     cam.clearViewOffset(); cam.updateProjectionMatrix();
-    const h = home(), pts = [], ax = tall ? A + .5 : A + 2, bz = B + (tall ? 1.7 : 2);
-    for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; pts.push(V(ax * Math.cos(a), TOP, bz * Math.sin(a))); }
+    const h = home(), pts = [], ax = A + margin(tall).x, bz = B + margin(tall).z;
+    for (let i = 0; i < 40; i++) { const q = Art.rimAt(ax, bz, i / 40 * TAU); pts.push(V(q.x, TOP, q.z)); }
     for (const s of seats) if (s.i) pts.push(s.at.clone().setY(tall ? 1.6 : 2.1).setX(clamp(s.at.x, -ax, ax)));
     let lo = 6, hi = 90, box; const f = opt.free;
     for (let i = 0; i < 22; i++) {
@@ -122,13 +128,13 @@ const View = (() => {
     if (piles.deck?.visible && ray.intersectObject(piles.deck).length) return { deck: true };
     if (piles.drop?.visible && ray.intersectObject(piles.drop).length) return { drop: true };
     const o = ray.ray.origin, d = ray.ray.direction, t = -o.y / d.y, px = o.x + d.x * t, pz = o.z + d.z * t;
-    return t > 0 && px * px / (A * A) + pz * pz / (B * B) < 1.05 ? { sea: true } : {};
+    return t > 0 && Art.edge(px, pz, A, B) < 1.05 ? { sea: true } : {};
   }
   const tmp2 = V(0, 0, 0);
 
   /* ── floating pieces ── */
   function unit(geo, pos, heading) {
-    const g = new T.Group(), hull = new T.Group(); g.rotation.order = 'YXZ'; hull.scale.setScalar(S);
+    const g = new T.Group(), hull = new T.Group(); g.rotation.order = 'YXZ'; hull.scale.setScalar(S); // eased in floatUnits when the pond fills up
     const body = new T.Mesh(geo.body, Art.paint), sail = new T.Mesh(geo.sail, geo.mat); body.castShadow = sail.castShadow = body.receiveShadow = sail.receiveShadow = true; hull.add(body, sail); g.add(hull);
     g.position.copy(pos); g.rotation.y = heading; world.g.add(g);
     const u = { g, hull, to: pos.clone(), h: heading, hTo: heading, busy: false, sink: 0, geo, L: geo.L * S }; units.add(u); return u;
@@ -145,7 +151,7 @@ const View = (() => {
   function floatUnits(dt) {
     const s = 1 - Math.exp(-dt * 5);
     for (const u of units) {
-      const p = u.g.position;
+      const p = u.g.position, size = u.hull.scale.x; if (Math.abs(size - S) > .001) u.hull.scale.setScalar(size + (S - size) * s); u.L = u.geo.L * S;
       if (!u.busy) { p.x += (u.to.x - p.x) * s; p.z += (u.to.z - p.z) * s; u.h += (near(u.h, u.hTo) - u.h) * s; p.y = water(p.x, p.z) - u.sink; }
       const hx = (water(p.x + .5, p.z) - water(p.x - .5, p.z)), hz = (water(p.x, p.z + .5) - water(p.x, p.z - .5)), c = Math.cos(u.h), n = Math.sin(u.h), k = u.busy ? .25 : 1.1;
       u.g.rotation.set((u.roll || 0) + (hx * n + hz * c) * -k * -1, u.h, (u.pitch || 0) + (hx * c - hz * n) * k);
@@ -154,15 +160,24 @@ const View = (() => {
   function remove(u) { units.delete(u); u.g.removeFromParent(); }
 
   /* ── where battles sit ── */
-  function slotFor(owner) { // near the owner's seat when there is room, otherwise wherever the sea is emptiest
-    const s = seats[owner], taken = [...battles.values()].filter(b => !b.leaving && b.slot).map(b => b.slot); let best, score = -1e9;
-    for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
-      const p = V(i / 6 * A * .74, 0, j / 6 * B * .74); if ((i * i + j * j) / 36 > 1.02) continue;
-      const v = Math.min(tall ? 5.4 : 5.6, ...taken.map(q => Math.hypot((q.x - p.x) * (tall ? 1.1 : .92), (q.z - p.z) * 1.12))) - Math.hypot(p.x - s.at.x * .62, p.z - s.at.z * .62) * (tall ? .15 : .24);
-      if (v > score) { score = v; best = p; }
-    }
-    return best;
+  // Every battle gets a cell of its own on the water. More battles: more cells, smaller ships, no overlap.
+  function cells(n) {
+    const w = 2 * A * .86, h = 2 * B * .84; let best;
+    for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), k = Math.min(w / c, h / r * 1.18); if (!best || k > best.k) best = { k, r }; }
+    const out = []; let widest = 1;
+    for (let i = 0; i < best.r; i++) { const m = Math.round((i + 1) * n / best.r) - Math.round(i * n / best.r); widest = Math.max(widest, m); for (let j = 0; j < m; j++) out.push(V(w * ((j + .5) / m - .5), 0, h * ((i + .5) / best.r - .5) + (tall ? .25 : .35))); }
+    return { out, size: clamp(Math.min(w / widest, h / best.r * 1.2) / 3.9, .86, tall ? 1.5 : 1.46) };
   }
+  function plan(extra) { // extra: owner of a ship about to be launched
+    const list = [...battles.values()].filter(b => !b.leaving).map(b => ({ b, at: b.slot, w: b.slot ? 1 : 0, seat: seats[b.owner].at })); if (extra !== undefined) list.push({ b: null, at: null, w: 0, seat: seats[extra].at });
+    if (!list.length) return { list, size: tall ? 1.5 : 1.46 };
+    const { out, size } = cells(list.length), cost = (q, c) => (q.at ? (q.at.x - c.x) ** 2 + (q.at.z - c.z) ** 2 : 0) * q.w + ((q.seat.x - c.x) ** 2 + (q.seat.z - c.z) ** 2) * .3;
+    list.forEach((q, i) => { q.cell = out[i]; });
+    for (let more = true, it = 0; more && it < 30; it++) { more = false; for (const p of list) for (const q of list) if (p !== q && cost(p, q.cell) + cost(q, p.cell) < cost(p, p.cell) + cost(q, q.cell) - .01) { [p.cell, q.cell] = [q.cell, p.cell]; more = true; } }
+    return { list, size };
+  }
+  const slotFor = owner => plan(owner).list.at(-1).cell;
+  function settle() { const p = plan(); S = p.size; for (const { b, cell } of p.list) { b.pos.copy(cell); b.slot = b.pos; b.L = b.unit.geo.L * S; b.unit.to.copy(cell); } for (const { b } of p.list) arrange(b); }
   function arrange(b) {
     const c = b.pos, list = [...b.fleets.values()];
     list.forEach(f => { const s = seats[f.player].at; f.a = Math.atan2(s.z - c.z, s.x - c.x); });
@@ -170,7 +185,7 @@ const View = (() => {
     if (list.length > 1) for (let it = 0; it < 24; it++) for (let i = 0; i < list.length; i++) { const p = list[i], q = list[(i + 1) % list.length]; let d = q.a - p.a; while (d <= 0) d += TAU; if (list.length === 2 && d > Math.PI) continue; if (d < gap) { p.a -= (gap - d) / 2; q.a += (gap - d) / 2; } }
     for (const f of list) f.ships.forEach((u, i) => {
       const n = f.ships.length, row = Math.floor(i / 2), last = n % 2 && i === n - 1, lat = (last ? 0 : (i % 2 ? .42 : -.42)) * S, rad = b.L * .5 + .56 * S + row * .84 * S;
-      const p = V(c.x + Math.cos(f.a) * rad - Math.sin(f.a) * lat, 0, c.z + Math.sin(f.a) * rad + Math.cos(f.a) * lat), e = Math.sqrt(p.x * p.x / (A * A) + p.z * p.z / (B * B)); if (e > .9) { p.x *= .9 / e; p.z *= .9 / e; }
+      const p = V(c.x + Math.cos(f.a) * rad - Math.sin(f.a) * lat, 0, c.z + Math.sin(f.a) * rad + Math.cos(f.a) * lat), e = Math.pow(Art.edge(p.x, p.z, A, B), 1 / 3.4); if (e > .92) { p.x *= .92 / e; p.z *= .92 / e; }
       u.to.copy(p); u.hTo = headingTo(c.x - p.x, c.z - p.z);
     });
   }
@@ -185,7 +200,7 @@ const View = (() => {
   function addMerchant(b, ms) {
     const gold = Engine.CARDS[b.ship].value, pos = slotFor(b.owner), dir = V(pos.x > .4 ? -1 : pos.x < -.4 ? 1 : (b.id % 2 ? 1 : -1), 0, b.owner ? .62 : -.42), h = headingTo(dir.x, dir.z);
     const geo = Art.merchant(gold, sailYaw(h)), u = unit(geo, pos, h);
-    const vb = { id: b.id, owner: b.owner, gold, pos, slot: pos, L: u.L, unit: u, fleets: new Map(), admiral: null, ring: null }; battles.set(b.id, vb);
+    const vb = { id: b.id, owner: b.owner, gold, pos: pos.clone(), slot: null, L: u.L, unit: u, fleets: new Map(), admiral: null, ring: null }; battles.set(b.id, vb); vb.slot = vb.pos; settle();
     let n = 0; for (const c of coins) if (c.mode === 'off' && n < gold) { c.mode = 'ship'; c.b = vb; c.i = n++; }
     return setDown(u, seats[b.owner], ms, 3);
   }

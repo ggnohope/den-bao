@@ -49,11 +49,11 @@ function preview(b, card) { // what the battle looks like after I play `card` th
   return E.leader(n).player;
 }
 function fate(b, compact) {
-  const l = E.leader(b).player; if (l === null) return ['', compact ? 'Đang hòa' : 'Đang hòa, chưa ai thu'];
+  const l = E.leader(b).player; if (l === null) return ['even', compact ? (body.classList.contains('slim') ? 'Hòa' : 'Đang hòa') : 'Đang hòa, chưa ai thu'];
   return [ours(l) ? 'me' : '', compact ? `${side(l)} sẽ thu` : `${side(l)} thu ở lượt tới`];
 }
 function paintTags() {
-  const narrow = body.classList.contains('compact'), busy = !narrow, compact = true, card = sel !== null ? CARDS[sel] : null, mine = canMove(); if (body.classList.toggle('busy', busy) !== paintTags.was) { paintTags.was = busy; tagEls.forEach(e => { e._size = null; }); }
+  const narrow = body.classList.contains('compact'), busy = !narrow, compact = true, card = sel !== null ? CARDS[sel] : null, mine = canMove(); if ((body.classList.toggle('busy', busy), body.classList.toggle('slim', s.battles.length > (narrow ? 1 : 3))) !== paintTags.was) { paintTags.was = body.classList.contains('slim'); tagEls.forEach(e => { e._size = null; }); }
   for (const [id, el] of tagEls) if (!s.battles.some(b => b.id === id)) { el.remove(); tagEls.delete(id); }
   for (const b of s.battles) {
     if (!View.battles.has(b.id)) continue;
@@ -68,7 +68,7 @@ function paintTags() {
     }
     const html = `<span class="head"><span class="gold">${CARDS[b.ship].value}</span><span class="own">${face(b.owner, 's')}<span>${ofWhom(b)}</span></span></span>${sides.length ? `<span class="sides">${sides.join('')}</span>` : ''}<span class="fate ${cls}">${text}</span>`;
     if (el._h !== html) { el._h = html; el.innerHTML = html; el._size = null; }
-    el.classList.toggle('yes', state === 'yes'); el.classList.toggle('no', state === 'no');
+    el.classList.toggle('alone', !b.sides.length && !b.admiral); el.classList.toggle('yes', state === 'yes'); el.classList.toggle('no', state === 'no');
     el.setAttribute('aria-label', `Thương thuyền ${CARDS[b.ship].value} vàng ${ofWhom(b)}. ${b.sides.map(x => `${side(x.player)} ${faction(x.color)} sức mạnh ${E.strength(x)}${x.captain ? ', có thuyền trưởng' : ''}`).join('. ')}${b.admiral ? '. Có đô đốc' : ''}. ${text}.`);
   }
 }

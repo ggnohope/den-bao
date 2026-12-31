@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import vm from 'node:vm'; import test from 'node:test'; import assert from 'node:assert/strict';
 import { Engine as E, Bots, play } from './load.mjs';
 const C = E.CARDS, find = (type, value, color, skip = 0) => C.filter(c => c.type === type && (value == null || c.value === value) && (color == null || c.color === color))[skip].id;
 const M = (g, k) => find('merchant', g, null, k), P = (c, v, k) => find('pirate', v, c, k), CAP = c => find('captain', null, c), ADM = E.ADMIRAL;
@@ -14,6 +14,10 @@ function setup(hands, { deck = true, first = 0, need = [], teams = false } = {})
 const turn = (s, a) => { const caps = E.begin(s); if (a) { const b = a.on; E.act(s, b ? { t: a.t, card: a.card, battle: b === true ? s.battles[0].id : b } : a); assert.ok(E.audit(s)); } return caps; };
 const draw = { t: 'draw' };
 
+test('every script in the built page parses', () => {
+  const html = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8'), scripts = [...html.matchAll(/<script id="(\w+)">([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length >= 7); for (const [, id, code] of scripts) new vm.Script(code, { filename: id });
+});
 test('deck: 78 cards, 25 merchants worth 100 gold, 48 pirates, 4 captains, 1 admiral', () => {
   assert.equal(C.length, 78);
   const m = C.filter(c => c.type === 'merchant');
