@@ -14,8 +14,8 @@ export const launch = () => chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 });
 
-export async function openPage(browser, { width = 1440, height = 900, touch = false, prefs = {}, path: at = '' } = {}) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, locale: 'vi-VN' });
+export async function openPage(browser, { width = 1440, height = 900, scale = 1, touch = false, prefs = {}, path: at = '' } = {}) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale, hasTouch: touch, isMobile: touch, locale: 'vi-VN' });
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + (e.stack || e.message)));
   page.on('console', m => { if (['error', 'warning'].includes(m.type()) && !noise.test(m.text())) errors.push(`${m.type()}: ${m.text()}`); });

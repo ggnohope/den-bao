@@ -1,6 +1,7 @@
 # Design
 
-What the game looks and feels like, and why. Pictures are taken from the running game with `npm run shots`.
+What the game looks and feels like, and why. Pictures are taken from the running game with `npm run shots`; the posed
+ones in the [README](../README.md#gallery) with `npm run gallery`.
 
 ![The table](img/table.jpg)
 

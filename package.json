@@ -14,7 +14,8 @@
     "play": "node build.mjs && node test/playthrough.mjs",
     "online": "node build.mjs && node test/online.mjs",
     "levels": "node build.mjs && node tools/levels.mjs",
-    "shots": "node build.mjs && node tools/shots.mjs"
+    "shots": "node build.mjs && node tools/shots.mjs",
+    "gallery": "node build.mjs && node tools/gallery.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/grenze-gotisch": "5.2.8",

@@ -99,6 +99,13 @@ function placeTags(dt) {
   }
 }
 
+function cardFace(c) {
+  const el = document.createElement('button'); el.className = `card ${c.type}`; const f = FACTIONS[c.color];
+  if (c.type !== 'merchant') el.style.setProperty('--c', f ? f.hex : '#3b5688');
+  const no = c.type === 'merchant' ? `${c.value}<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="13" fill="#e9a52c" stroke="#6b3a0c" stroke-width="3"/><circle cx="16" cy="17" r="8" fill="none" stroke="#6b3a0c" stroke-width="1.500"/></svg>` : c.type === 'pirate' ? c.value + emblem(c.color) : c.type === 'captain' ? `<svg viewBox="0 0 32 32" style="width:22px;height:26px"><use href="#i-hat"/></svg>${emblem(c.color)}` : '<svg viewBox="0 0 32 32" style="width:24px;height:26px"><use href="#i-star"/></svg>';
+  el.innerHTML = `<span class="no">${no}</span>${art(c)}<span class="nm">${c.type === 'merchant' ? c.value + ' vàng' : c.type === 'admiral' ? 'Đô đốc' : FACTIONS[c.color].name}</span><span class="x"></span>`;
+  return el;
+}
 /* ── hand ── identical cards share one pile; piles are sorted by kind, then faction, then strength */
 const kindOrder = { merchant: 0, pirate: 1, captain: 1, admiral: 9 };
 const sortKey = c => kindOrder[c.type] * 1000 + (c.type === 'merchant' ? 20 - c.value : c.type === 'admiral' ? 0 : c.color * 100 + (c.type === 'captain' ? 0 : 20 - c.value));
@@ -114,10 +121,7 @@ function paintHand(fresh) {
   piles.forEach((p, i) => {
     live.add(p.k); let el = cardEls.get(p.k); const c = p.c, isNew = !el;
     if (!el) {
-      el = document.createElement('button'); el.className = `card ${c.type}`; const f = FACTIONS[c.color];
-      if (c.type !== 'merchant') el.style.setProperty('--c', f ? f.hex : '#3b5688');
-      const no = c.type === 'merchant' ? `${c.value}<svg viewBox="0 0 32 32"><circle cx="16" cy="17" r="13" fill="#e9a52c" stroke="#6b3a0c" stroke-width="3"/><circle cx="16" cy="17" r="8" fill="none" stroke="#6b3a0c" stroke-width="1.500"/></svg>` : c.type === 'pirate' ? c.value + emblem(c.color) : c.type === 'captain' ? `<svg viewBox="0 0 32 32" style="width:22px;height:26px"><use href="#i-hat"/></svg>${emblem(c.color)}` : '<svg viewBox="0 0 32 32" style="width:24px;height:26px"><use href="#i-star"/></svg>';
-      el.innerHTML = `<span class="no">${no}</span>${art(c)}<span class="nm">${c.type === 'merchant' ? c.value + ' vàng' : c.type === 'admiral' ? 'Đô đốc' : FACTIONS[c.color].name}</span><span class="x"></span>`;
+      el = cardFace(c);
       cardEls.set(p.k, el); $('fan').append(el); if (fresh) { el.classList.add('in'); setTimeout(() => el.classList.remove('in'), 400); }
     }
     el.dataset.id = p.ids[0]; el._ids = p.ids; const x = el.querySelector('.x'); x.textContent = '×' + p.ids.length; x.hidden = p.ids.length < 2;

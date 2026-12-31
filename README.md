@@ -1,5 +1,7 @@
 # Đèn Bão (Storm Lantern)
 
+![Pirate ships close in on a merchant ship guarded by an admiral, a full moon over the sea](docs/gallery/siege.jpg)
+
 A 3D pirate card game in the browser, alone against 1 to 5 computer players or online with friends in a private room,
 with six at the table also in three pairs. Put merchant ships to sea on a
 small carved ocean set into a captain's table, attack the others, and still be ahead when your turn comes round. The
@@ -9,6 +11,31 @@ Play: https://den-bao.onrender.com (a free server: after a quiet while the first
 
 The rules follow the card game *Loot* by Reiner Knizia (Gamewright). Names, characters, symbols and all pictures here
 are our own. This is a private fan project, not affiliated with or endorsed by the makers.
+
+## Gallery
+
+All pictures are taken in the game itself, drawn by its own renderer (`npm run gallery`).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/gallery/between-two-fires.jpg" alt="A merchant ship with a 6 on its sails between red and blue pirate ships under the moon"><br><sub>Between two fires: two captains want the same six gold</sub></td>
+    <td width="50%"><img src="docs/gallery/admiral.jpg" alt="A smiling wooden admiral stands on the stern of a big merchant ship"><br><sub>The admiral guards his own ship</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/gallery/lantern.jpg" alt="A wooden sailor beside a lit storm lantern and stacks of coins, the moon over the sea"><br><sub>The storm lantern burns beside whoever is on turn</sub></td>
+    <td width="50%"><img src="docs/gallery/taking-the-gold.jpg" alt="A merchant ship glows while its coins fly to a player"><br><sub>Held until your next turn: the gold is yours</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/gallery/six-captains.jpg" alt="The whole table from above, six players and six battles on the water"><br><sub>A table for six, alone or in three pairs</sub></td>
+    <td width="50%"><img src="docs/gallery/deck.jpg" alt="Merchant ships from 2 to 8 gold, four pirate factions with their captains, and the admiral"><br><sub>The deck: 78 cards, every picture taken from the 3D models</sub></td>
+  </tr>
+</table>
+
+![The game screen: six players in pairs, the hand of cards below](docs/gallery/game-screen.jpg)
+
+![Three phones: the start page, a game, and a room with friends](docs/gallery/phones.jpg)
+
+Why it looks this way, with colours, type and materials: [docs/design.md](docs/design.md).
 
 ## Run it
 
