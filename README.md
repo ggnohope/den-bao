@@ -1,0 +1,55 @@
+# Đèn Bão (Storm Lantern)
+
+A 3D pirate card game in the browser for one person against 1 to 4 computer players. Put merchant ships to sea on a
+small carved ocean set into a captain's table, attack the others, and still be ahead when your turn comes round. The
+storm lantern beside a player lights up when it is their turn. The page speaks Vietnamese.
+
+Play: https://den-bao.onrender.com (a free server: after a quiet while the first visit takes about a minute)
+
+The rules follow the card game *Loot* by Reiner Knizia (Gamewright). Names, characters, symbols and all pictures here
+are our own. This is a private fan project, not affiliated with or endorsed by the makers.
+
+## Run it
+
+Needs Node 22.
+
+```bash
+npm start            # builds dist/index.html and serves it on http://localhost:8080
+```
+
+The page needs no server of its own: `dist/index.html` also opens from disk. It loads Three.js and two fonts from
+jsDelivr. Or run it like Render does: `docker build -t den-bao . && docker run -p 8080:8080 den-bao`.
+
+## Deploy
+
+Every push to `main` runs `.github/workflows/ci.yml`: the rule tests, 1,000 bot games, then whole games in Chrome against
+the Docker image at desktop, tablet and phone size. Only when that is green does Render build and publish it
+(`render.yaml`: Docker, free plan, Singapore). Screenshots of each run are attached to the workflow.
+
+## How it is built
+
+`build.mjs` puts the files in `src/` into one page, without a bundler.
+
+| File | What |
+| --- | --- |
+| `src/engine.js` | The rules. No screen, no clock, seeded shuffle, so a game number always gives the same deal |
+| `src/bots.js` | Three levels of computer players |
+| `src/texture.js` | Wood, sailcloth, rope, brass, parchment, leather and water, all painted by code |
+| `src/art.js` | Ships, dolls, lanterns, table and sea |
+| `src/view.js` | The 3D table: layout, camera, animation, card pictures taken from the models |
+| `src/sound.js` | Synthesised sound |
+| `src/game.js` | Turns, hand, labels, tutorial, saving |
+
+`docs/rules.md` has the rules exactly as the engine plays them.
+
+## Tests
+
+```bash
+npm install
+npm test             # rules, secrecy of hidden cards, 1,000 games
+npm run play         # one whole game in Chrome with real clicks and drags (set CHROME if it is not in /usr/bin)
+npm run levels       # how the three bot levels do against each other
+```
+
+Hard wins 41 to 58% of 1,000 games against medium opponents at each table size, where an even split would be 20 to 50%.
+`tools/tune.mjs` is the self-play search behind its weights.

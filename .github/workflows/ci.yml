@@ -1,0 +1,69 @@
+# CI for every push and pull request. Render deploys main only after these checks pass
+# (render.yaml: autoDeployTrigger: checksPass), so a red run never reaches the live server.
+# Do not add paths-ignore: a commit with zero checks is never deployed by Render.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Rules, bots, 1,000 games
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+  docker:
+    name: Docker image like Render (512 MB, whole games in Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Build image
+        run: docker build -t den-bao .
+
+      - name: Run with Render's free-plan memory and port
+        run: |
+          docker run -d --name db -m 512m -e PORT=10000 -p 8080:10000 den-bao
+          for _ in $(seq 1 60); do curl -sf -o /dev/null http://localhost:8080/ && break; sleep 1; done
+          npm run build
+          curl -sf http://localhost:8080/ | cmp - dist/index.html
+
+      - name: Play whole games on a desktop, a tablet and a phone
+        env:
+          BASE_URL: http://localhost:8080/
+        run: |
+          mkdir -p shots/desktop shots/tablet shots/phone
+          node test/playthrough.mjs 1440 900 2 20261 shots/desktop
+          node test/playthrough.mjs 768 1024 3 4242 shots/tablet
+          node test/playthrough.mjs 360 740 4 777 shots/phone
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+          if-no-files-found: ignore
+
+      - name: Container log
+        if: failure()
+        run: docker logs db || true

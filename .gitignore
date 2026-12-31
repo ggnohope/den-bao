@@ -1,0 +1,8 @@
+node_modules/
+dist/
+shots/
+_to_delete/
+.idea/
+.vscode/
+.DS_Store
+*.log

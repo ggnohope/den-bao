@@ -1,0 +1,21 @@
+{
+  "name": "den-bao",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Đèn Bão: a pirate card game against computer players on a 3D captain's table",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node tools/serve.mjs",
+    "test": "node build.mjs && node --test \"test/*.test.mjs\"",
+    "play": "node build.mjs && node test/playthrough.mjs",
+    "levels": "node build.mjs && node tools/levels.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/grenze-gotisch": "5.2.8",
+    "@fontsource/alegreya-sans": "5.2.8",
+    "playwright-core": "^1.55.0",
+    "three": "0.160.0"
+  }
+}

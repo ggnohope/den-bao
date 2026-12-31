@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đèn Bão</title>
+<meta name="claude:search" content="Đèn Bão is a 3D pirate card game in Vietnamese for one player against one to four bots. You float merchant ships on a small carved sea set in a captain's table, attack rivals with pirate ships and capture gold, using Loot-style rules. Painted wooden ships, storm lanterns, night ocean, tutorial, three bot levels. Also: game cướp biển, board game, thẻ bài.">
+<meta name="description" content="Game thẻ bài cướp biển 3D: một người đấu 1–4 bot, thả thương thuyền, cướp vàng trên sa bàn của thuyền trưởng.">
+<meta name="theme-color" content="#07161c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307161c'/%3E%3Cpath d='M9 12a7 8 0 0 1 14 0' fill='none' stroke='%23d39a45' stroke-width='2'/%3E%3Cpath d='M11 12h10l2 8-3 5h-8l-3-5z' fill='%23ffc85f'/%3E%3Cpath d='M16 14c3 4 2 7 0 7s-3-3 0-7z' fill='%23b8301b'/%3E%3Cpath d='M9 25h14v4H9z' fill='%238f2d1c'/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/grenze-gotisch@5.2.8/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya-sans@5.2.8/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/alegreya-sans@5.2.8/800.css">
+<style>
+/*STYLE*/
+</style>
+</head>
+<body class="title">
+<canvas id="sea" aria-label="Bàn chơi 3D. Kéo để xoay, cuộn hoặc chụm để phóng to."></canvas>
+<div id="tags"></div>
+
+<header id="top">
+  <b class="brand">Đèn Bão</b>
+  <button id="b-log" class="ico" aria-label="Nhật ký nước đi" aria-expanded="false"><svg><use href="#i-log"/></svg></button>
+  <button id="b-speed" class="ico" aria-label="Tốc độ bot" aria-pressed="false"><span>1×</span></button>
+  <button id="b-cam" class="ico" aria-label="Về góc nhìn mặc định"><svg><use href="#i-cam"/></svg></button>
+  <button id="b-sound" class="ico" aria-label="Âm thanh" aria-pressed="true"><svg><use href="#i-sound"/></svg></button>
+  <button id="b-menu" class="ico" aria-label="Cài đặt"><svg><use href="#i-menu"/></svg></button>
+</header>
+<div id="rivals"></div>
+
+<div id="lesson" hidden><p id="lesson-text" aria-live="polite"></p><div><span id="lesson-dots" aria-hidden="true"></span><button id="lesson-skip" class="link">Bỏ qua hướng dẫn</button><button id="lesson-next" class="main" hidden>Chơi ván đầu tiên</button></div></div>
+<div id="toast" role="status"></div>
+
+<section id="dock" aria-label="Bài của bạn">
+  <div id="bar"><div id="me"></div><p id="status" aria-live="polite"></p><button id="b-draw" class="main"></button></div>
+  <div id="hand"><div id="fan"></div></div>
+</section>
+
+<aside id="log" hidden aria-label="Nhật ký nước đi"><header><h2>Nhật ký</h2><button class="ico" data-close="log" aria-label="Đóng nhật ký"><svg><use href="#i-close"/></svg></button></header><ol id="log-list"></ol></aside>
+
+<main id="start">
+  <h1>Đèn Bão</h1>
+  <p class="lead">Thả thương thuyền ra biển, giữ được đến lượt sau thì vàng về tay bạn. Kẻ khác cũng đang nhắm tới.</p>
+  <button id="b-resume" class="main wide" hidden></button>
+  <fieldset><legend>Số đối thủ</legend><div class="pick" id="p-rivals"></div></fieldset>
+  <fieldset><legend>Độ khó</legend><div class="pick" id="p-level"></div></fieldset>
+  <div class="go"><button id="b-start" class="main">Nhổ neo</button><button id="b-learn" class="plain">Học chơi trong 1 phút</button></div>
+  <details><summary>Chơi lại đúng một ván cũ</summary><label for="seed">Mã ván</label><input id="seed" inputmode="numeric" maxlength="7" placeholder="Để trống để xáo ngẫu nhiên" autocomplete="off"></details>
+</main>
+
+<div id="menu" class="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menu-h">
+  <header><h2 id="menu-h">Cài đặt</h2><button class="ico" data-close="menu" aria-label="Đóng cài đặt"><svg><use href="#i-close"/></svg></button></header>
+  <label class="row" for="s-sound">Âm thanh<input type="checkbox" id="s-sound"></label>
+  <label class="row" for="s-fast">Bot đi nhanh gấp đôi<input type="checkbox" id="s-fast"></label>
+  <label class="row" for="s-auto">Camera tự lia đến trận đánh<input type="checkbox" id="s-auto"></label>
+  <label class="row" for="s-calm">Giảm chuyển động<input type="checkbox" id="s-calm"></label>
+  <label class="row" for="s-quality">Chất lượng hình<select id="s-quality"><option value="auto">Tự động</option><option value="high">Cao</option><option value="low">Nhẹ máy</option></select></label>
+  <p class="row" id="seed-row">Mã ván<span><output id="seed-out"></output><button id="b-copy" class="link">Sao chép</button></span></p>
+  <h3>Luật chơi</h3>
+  <ul id="rules"></ul>
+  <div class="go"><button id="b-quit" class="plain">Bỏ ván, về màn hình đầu</button></div>
+</div></div>
+
+<div id="over" class="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="over-h">
+  <h2 id="over-h"></h2><p id="over-p"></p><ol id="scores"></ol>
+  <p class="key"><i class="won"></i>vàng thu được <i class="lost"></i>bị trừ vì thương thuyền còn trên tay</p>
+  <div class="go"><button id="b-again" class="main">Chơi ván mới</button><button id="b-same" class="plain">Chơi lại ván này</button><button id="b-home" class="plain">Đổi số đối thủ</button></div>
+</div></div>
+
+<div id="load"><p>Đang thắp đèn…</p><i><b></b></i></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs">
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M6 3h10l3 3v15H6zM9 9h7M9 13h7M9 17h4"/></symbol>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6.500 9.500V20h11V9.500M12 20v-6"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4.500V5L8 9.500zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4.500V5L8 9.500zM16.500 9.500l5 5M21.500 9.500l-5 5"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 20 20"><path d="M3 5.500l8-2.500 4.500 12-8 2.800z" fill="currentColor"/></symbol>
+  <symbol id="i-hat" viewBox="0 0 32 32"><path d="M2 20c3-1 4-9 14-14 10 5 11 13 14 14-3 5-8 6-14 6S5 25 2 20z" fill="currentColor"/><path d="M5 20.500c6 3 16 3 22 0" fill="none" stroke="#ffc45a" stroke-width="2.400"/></symbol>
+  <symbol id="i-star" viewBox="0 0 32 32"><path d="M16 2l4 9.500 10.200.8-7.800 6.700 2.400 10L16 23.600 7.200 29l2.400-10L1.800 12.300 12 11.500z" fill="currentColor"/></symbol>
+</defs></svg>
+
+<script id="engine">
+/*ENGINE*/
+</script>
+<script id="bots">
+/*BOTS*/
+</script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script id="texture">
+/*TEXTURE*/
+</script>
+<script id="art">
+/*ART*/
+</script>
+<script id="view">
+/*VIEW*/
+</script>
+<script id="sound">
+/*SOUND*/
+</script>
+<script id="game">
+/*GAME*/
+</script>
+</body>
+</html>

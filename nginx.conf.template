@@ -1,0 +1,17 @@
+# The nginx image fills in ${PORT} at start. Render sets it; the Dockerfile default is 8080.
+server {
+  listen ${PORT};
+  root /usr/share/nginx/html;
+  charset utf-8;
+  server_tokens off;
+
+  gzip on;
+  gzip_comp_level 6;
+
+  location / {
+    # always ask for the newest version, answered with 304 when nothing changed
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+    try_files $uri $uri/ =404;
+  }
+}
