@@ -29,7 +29,7 @@ jobs:
   docker:
     name: Docker image like Render (512 MB, whole games in Chrome)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -52,12 +52,11 @@ jobs:
           BASE_URL: http://localhost:8080/
         run: |
           mkdir -p shots/desktop-3 shots/tablet-6 shots/phone-5 shots/phone-pairs shots/online
-          node test/playthrough.mjs 1440 900 2 20261 shots/desktop-3 &
-          node test/playthrough.mjs 768 1024 5 4242 shots/tablet-6 &
-          wait -n && wait -n
-          node test/playthrough.mjs 360 740 4 777 shots/phone-5 &
-          node test/playthrough.mjs 390 844 5 99 shots/phone-pairs teams &
-          wait -n && wait -n
+          # one after another: the runner has no graphics card and the test measures how long a bot turn takes
+          node test/playthrough.mjs 1440 900 2 20261 shots/desktop-3
+          node test/playthrough.mjs 768 1024 5 4242 shots/tablet-6
+          node test/playthrough.mjs 360 740 4 777 shots/phone-5
+          node test/playthrough.mjs 390 844 5 99 shots/phone-pairs teams
 
       - name: Play online, a desktop and a phone at one table, with the real CDN
         env:

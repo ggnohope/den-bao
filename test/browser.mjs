@@ -31,6 +31,8 @@ export async function openPage(browser, { width = 1440, height = 900, touch = fa
     return route.fulfill({ contentType: mime[path.extname(file)], headers: { 'access-control-allow-origin': '*' }, body: fs.readFileSync(`${root}node_modules/${name}/${file}`) });
   });
   await page.addInitScript(p => localStorage.getItem('denbao.prefs') || localStorage.setItem('denbao.prefs', JSON.stringify(p)), prefs);
+  // the window changes size while the page is still loading, as when a phone is turned
+  await page.addInitScript(() => addEventListener('DOMContentLoaded', () => dispatchEvent(new Event('resize'))));
   await page.goto((process.env.BASE_URL || base) + at);
   await page.waitForFunction(() => window.denBao && !document.getElementById('load'), null, { timeout: +process.env.BOOT_MS || 120000 })
     .catch(e => { throw new Error(`the game did not start: ${e.message}\n${errors.join('\n')}`); });

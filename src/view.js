@@ -347,6 +347,6 @@ const View = (() => {
     hooks.frame?.(dt); if (shots.length) { const t = performance.now(); do shoot(shots.shift()); while (shots.length && performance.now() - t < 40); perf.n = 0; } if (opt.hold) return; gl.render(scene, cam); adapt(dt);
   }
 
-  return { portrait, init, layout, fit: () => world && fit(), show, clear, addMerchant, addPirate, addDoll, flyCard, capture, setPiles, setTargets, target, focus, orbit, zoom, resetCamera, setMode, toScreen, pick, wait, tween, battles, seats, opt, hooks, setQuality, perf,
+  return { portrait, init, layout, get ready() { return !!gl; }, fit: () => world && fit(), show, clear, addMerchant, addPirate, addDoll, flyCard, capture, setPiles, setTargets, target, focus, orbit, zoom, resetCamera, setMode, toScreen, pick, wait, tween, battles, seats, opt, hooks, setQuality, perf,
     setActive: p => { active = p; }, info: () => ({ calls: gl.info.render.calls, tris: gl.info.render.triangles, level: perf.level, ms: perf.ms, tall }) };
 })();

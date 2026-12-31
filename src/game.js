@@ -436,6 +436,7 @@ Object.assign(Net.on, {
 });
 let opener; function open(id, on) { $(id).hidden = !on; if (on) { opener = document.activeElement; $(id).querySelector('button,input')?.focus({ preventScroll: true }); } else opener?.focus?.({ preventScroll: true }); }
 function resize() {
+  if (!View.ready) return; // the window changed size while the page was still loading
   const flat = innerHeight < 480 && innerWidth > innerHeight * 1.5, compact = !flat && (innerWidth < 900 || innerHeight > innerWidth); body.classList.toggle('compact', compact); body.classList.toggle('flat', flat); placeSeats(); seatEls.forEach(e => { e._size = null; }); tagEls.forEach(e => { e._size = null; }); const w = innerWidth, h = innerHeight;
   if (body.classList.contains('title')) View.opt.titleShift = compact ? [0, -h * .25] : [w * .235, h * .02]; else {
     if (s) paintHand(); dockH = $('dock').offsetHeight; freeSpace();
