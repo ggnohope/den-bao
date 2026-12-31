@@ -1,12 +1,12 @@
 // Plays one whole game in a real browser with real clicks, taps and drags, following the medium bot's advice.
-//   node test/playthrough.mjs [width] [height] [rivals] [seed] [folder for screenshots]
+//   node test/playthrough.mjs [width] [height] [rivals] [seed] [folder for screenshots] [teams]
 // Chrome in CI has no graphics card, so drawing is paused between screenshots; the game's clock runs at full speed.
 import { launch, openPage } from './browser.mjs';
 import { Bots, Engine as E } from './load.mjs';
 
-const [width = 1440, height = 900, rivals = 2, seed = 20261, shots] = process.argv.slice(2);
+const [width = 1440, height = 900, rivals = 2, seed = 20261, shots, teams] = process.argv.slice(2);
 const touch = +width < 900, browser = await launch();
-const { page, errors } = await openPage(browser, { width: +width, height: +height, touch, prefs: { quality: 'low', rivals: +rivals, level: 1, learned: true } });
+const { page, errors } = await openPage(browser, { width: +width, height: +height, touch, prefs: { quality: 'low', rivals: +rivals, level: 1, teams: teams ? 1 : 0, learned: true } });
 
 const drawing = on => page.evaluate(v => { View.opt.hold = !v; }, on);
 const shoot = async name => { if (!shots) return; await drawing(true); await page.waitForTimeout(700); await page.screenshot({ path: `${shots}/${name}.png` }); await drawing(false); };
@@ -58,7 +58,8 @@ const { s, ms } = await page.evaluate(() => ({ s: JSON.parse(JSON.stringify(denB
 await browser.close();
 ms.sort((x, y) => x - y);
 const median = ms[ms.length >> 1];
-console.log({ size: `${width}x${height}`, players: +rivals + 1, turns: s.turns, moves, kinds, retries, scores: E.scores(s).map(x => x.total), botTurnMs: { median, max: ms.at(-1) } });
+console.log({ size: `${width}x${height}`, players: +rivals + 1, teams: s.teams, turns: s.turns, moves, kinds, retries, scores: E.scores(s).map(x => x.total), botTurnMs: { median, max: ms.at(-1) } });
 if (!E.audit(s)) throw new Error('cards lost');
+if (s.players !== +rivals + 1 || s.teams !== !!teams) throw new Error('the page started another kind of game');
 if (median > 1500) throw new Error(`bot turns take ${median} ms, the limit is 1500`);
 if (errors.length) throw new Error('the page reported errors:\n' + errors.join('\n'));

@@ -18,6 +18,7 @@ const DOLLS = [
   { coat: '#4b6068', trim: '#d9a24a', hat: 'cone', hatColor: '#dcbb78', skin: '#b87b50', hair: '#ece6da', look: 'elder' },
   { coat: '#efe2c4', trim: '#2f4a66', hat: 'beanie', hatColor: '#8a4a2c', skin: '#e2b086', hair: '#6a4022', look: 'striped' },
   { coat: '#7d3a48', trim: '#f0dcae', hat: 'brim', hatColor: '#cba268', skin: '#d49c70', hair: '#231713', look: 'lady' },
+  { coat: '#4f7567', trim: '#efe2c4', hat: 'none', hatColor: '#b5402a', skin: '#c08a5e', hair: '#1c1210', look: 'bald' },
 ];
 
 const Art = (() => {
@@ -205,7 +206,10 @@ const Art = (() => {
     if (look === 'elder' || look === 'sea') { const c = look === 'sea' ? hair : '#f2ede2'; k.add(ball(.15, 16, 12), c, { p: [0, .62, .105], s: [1, 1.05, .72], wear: .04 }).add(ball(.09, 12, 10), c, { p: [0, .5, .15], s: [.8, 1.2, .6], wear: .04 }); for (const x of [-1, 1]) k.add(ball(.05, 10, 8), c, { p: [x * .05, .7, .2], s: [1.25, .5, .6], r: [0, 0, x * -.35], wear: .03 }); }
     if (look === 'goatee') k.add(ball(.04, 10, 8), hair, { p: [0, .605, .16], s: [.8, 1.1, .7] });
     if (look === 'lady') { k.add(ball(.225, 20, 14), hair, { p: [0, .765, -.045], wear: .04 }).add(ball(.085, 12, 10), hair, { p: [.15, .56, -.09], s: [.8, 1.7, .8] }); for (const x of [-1, 1]) k.add(ball(.02, 8, 8), PAINT.leaf, { p: [x * .215, .685, .02], glow: 1.05 }); }
-    else if (look !== 'patch') k.add(new T.SphereGeometry(.214, 20, 12, 0, TAU, 0, 1.75), hair, { p: [0, .76, -.022], r: [-.42, 0, 0], wear: .05 });
+    else if (look === 'bald') { // no hat: a big moustache, an earring and a red neckerchief
+      for (const x of [-1, 1]) k.add(ball(.06, 12, 10), hair, { p: [x * .062, .695, .185], s: [1.5, .62, .6], r: [0, 0, x * -.42], wear: .04 }).add(ball(.032, 10, 8), hair, { p: [x * .15, .672, .16], s: [1.2, .7, .7], r: [0, 0, x * .5] });
+      k.add(new T.TorusGeometry(.034, .009, 8, 16), PAINT.leaf, { p: [.216, .69, .02], r: [0, 1.2, 0], glow: 1.05 }).add(new T.TorusGeometry(.135, .045, 10, 24), hatColor, { p: [0, .575, .01], r: [Math.PI / 2 + .1, 0, 0] }).add(new T.ConeGeometry(.1, .17, 4), hatColor, { p: [0, .5, .19], r: [Math.PI + .25, .78, 0], s: [1, 1, .4] });
+    } else if (look !== 'patch') k.add(new T.SphereGeometry(.214, 20, 12, 0, TAU, 0, 1.75), hair, { p: [0, .76, -.022], r: [-.42, 0, 0], wear: .05 });
     if (look === 'gentle') for (const x of [-1, 1]) for (const y of [.7, .77]) k.add(rod(.035, .035, .1, 10), '#f4f0e6', { p: [x * .2, y, -.03], r: [Math.PI / 2, 0, 0] });
     if (hat === 'tricorn') { k.add(ball(.165, 18, 12), hatColor, { p: [0, .93, 0], s: [1, .8, 1] }).add(rod(.2, .21, .035, 24), hatColor, { p: [0, .875, 0] });
       // three upturned flaps meeting in points, each edged with braid

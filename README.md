@@ -1,6 +1,6 @@
 # Đèn Bão (Storm Lantern)
 
-A 3D pirate card game in the browser for one person against 1 to 4 computer players. Put merchant ships to sea on a
+A 3D pirate card game in the browser for one person against 1 to 5 computer players, alone or in three pairs. Put merchant ships to sea on a
 small carved ocean set into a captain's table, attack the others, and still be ahead when your turn comes round. The
 storm lantern beside a player lights up when it is their turn. The page speaks Vietnamese.
 
@@ -22,7 +22,7 @@ jsDelivr. Or run it like Render does: `docker build -t den-bao . && docker run -
 
 ## Deploy
 
-Every push to `main` runs `.github/workflows/ci.yml`: the rule tests, 1,000 bot games, then whole games in Chrome against
+Every push to `main` runs `.github/workflows/ci.yml`: the rule tests, 1,500 bot games, then whole games in Chrome against
 the Docker image at desktop, tablet and phone size. Only when that is green does Render build and publish it
 (`render.yaml`: Docker, free plan, Singapore). Screenshots of each run are attached to the workflow.
 
@@ -46,10 +46,10 @@ the Docker image at desktop, tablet and phone size. Only when that is green does
 
 ```bash
 npm install
-npm test             # rules, secrecy of hidden cards, 1,000 games
+npm test             # rules, secrecy of hidden cards, 1,500 games
 npm run play         # one whole game in Chrome with real clicks and drags (set CHROME if it is not in /usr/bin)
 npm run levels       # how the three bot levels do against each other
 ```
 
-Hard wins 41 to 58% of 1,000 games against medium opponents at each table size, where an even split would be 20 to 50%.
+Hard wins 36 to 58% of 1,000 games against medium opponents at each table size, where an even split would be 17 to 50%.
 `tools/tune.mjs` is the self-play search behind its weights.

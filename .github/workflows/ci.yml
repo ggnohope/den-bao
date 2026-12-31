@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   test:
-    name: Rules, bots, 1,000 games
+    name: Rules, bots, 1,500 games
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -48,14 +48,17 @@ jobs:
           npm run build
           curl -sf http://localhost:8080/ | cmp - dist/index.html
 
-      - name: Play whole games on a desktop, a tablet and a phone
+      - name: Play whole games on a desktop, a tablet and a phone, with 3 to 6 players and in pairs
         env:
           BASE_URL: http://localhost:8080/
         run: |
-          mkdir -p shots/desktop shots/tablet shots/phone
-          node test/playthrough.mjs 1440 900 2 20261 shots/desktop
-          node test/playthrough.mjs 768 1024 3 4242 shots/tablet
-          node test/playthrough.mjs 360 740 4 777 shots/phone
+          mkdir -p shots/desktop-3 shots/tablet-6 shots/phone-5 shots/phone-pairs
+          node test/playthrough.mjs 1440 900 2 20261 shots/desktop-3 &
+          node test/playthrough.mjs 768 1024 5 4242 shots/tablet-6 &
+          wait -n && wait -n
+          node test/playthrough.mjs 360 740 4 777 shots/phone-5 &
+          node test/playthrough.mjs 390 844 5 99 shots/phone-pairs teams &
+          wait -n && wait -n
 
       - uses: actions/upload-artifact@v7
         if: always()

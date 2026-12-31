@@ -1,10 +1,14 @@
 /* ───────────── VÁN CHƠI & GIAO DIỆN ───────────── */
 {
 const E = Engine, CARDS = E.CARDS, $ = id => document.getElementById(id), body = document.body;
-const NAMES = ['Bạn', 'Tư Lửa', 'Bảy Sóng', 'Út Mắm', 'Ba Gió'], LEVELS = ['Dễ', 'Vừa', 'Khó'];
+const NAMES = ['Bạn', 'Tư Lửa', 'Bảy Sóng', 'Út Mắm', 'Ba Gió', 'Tám Lưới'], LEVELS = ['Dễ', 'Vừa', 'Khó'];
+// Partnership games: each pair carries a shape, never a colour, so it can't be taken for a pirate faction
+const SHAPES = ['<circle cx="8" cy="8" r="6"/>', '<path d="M8 1l7 7-7 7-7-7z"/>', '<path d="M8 1.500l7 12.500H1z"/>'];
+const shape = p => s?.teams ? `<svg class="team" viewBox="0 0 16 16" aria-hidden="true">${SHAPES[p >> 1]}</svg>` : '';
+const ours = p => p !== null && E.same(s.teams, p, 0);
 // Which doll sits at each seat depends on nothing but the seat number, so names stay with their hats
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('denbao.' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('denbao.' + k) : localStorage.setItem('denbao.' + k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } } };
-const prefs = { sound: true, fast: false, auto: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto', rivals: 2, level: 1, ...store.get('prefs') };
+const prefs = { sound: true, fast: false, auto: true, calm: matchMedia('(prefers-reduced-motion: reduce)').matches, quality: 'auto', rivals: 2, level: 1, teams: 0, ...store.get('prefs') };
 let s = null, game = null, run = 0, sel = null, resolveMove = null, shown = [], tut = null, busyDrag = false, lastBotMs = [];
 
 /* ── little drawings shared by cards, seats and tags ── */
@@ -14,16 +18,17 @@ const cardKey = c => `${c.type}${c.value}${c.color}`;
 const face = (p, cls = '') => `<img class="face ${cls}" src="${pics['face' + p] || ''}" alt="" draggable="false">`;
 const art = card => `<img class="art" src="${pics[cardKey(card)] || ''}" alt="" draggable="false">`;
 function photograph(progress) { // every card and every player, taken once
-  const jobs = [...new Map(CARDS.map(c => [cardKey(c), c])).values()].map(c => [cardKey(c), [c.type, c.value, c.color], 220, 230]); for (let p = 0; p < 5; p++) jobs.push(['face' + p, ['face', p], 112, 112]);
+  const jobs = [...new Map(CARDS.map(c => [cardKey(c), c])).values()].map(c => [cardKey(c), [c.type, c.value, c.color], 220, 230]); for (let p = 0; p < NAMES.length; p++) jobs.push(['face' + p, ['face', p], 112, 112]);
   let n = 0; return new Promise(done => jobs.forEach(([k, kind, w, h]) => View.portrait(kind, w, h, url => { pics[k] = url; progress(++n / jobs.length); if (n === jobs.length) done(); })));
 }
 const faction = c => `phe ${FACTIONS[c].name}`, NM = p => NAMES[p];
 const cardName = c => c.type === 'merchant' ? `thương thuyền ${c.value} vàng` : c.type === 'pirate' ? `tàu ${FACTIONS[c.color].name} ${c.value}` : c.type === 'captain' ? `thuyền trưởng ${FACTIONS[c.color].name}` : 'đô đốc';
 const ofWhom = b => b.owner ? `của ${NM(b.owner)}` : 'của bạn';
+const side = p => s.teams ? (ours(p) ? 'Đội bạn' : `Đội ${NM(p & ~1)}`) : NM(p);
 
 /* ── seats ── */
-function seatHTML(p) { return `${face(p)}<div><b>${NM(p)}</b><span title="Lá trên tay"><svg class="n"><use href="#i-cards"/></svg><i data-n="hand"></i></span><span title="Vàng đã thu"><i class="coin"></i><i data-n="gold"></i></span></div>`; }
-let seatEls = [];
+function seatHTML(p) { return `${face(p)}<div><b>${shape(p)}${NM(p)}</b><span title="Lá trên tay"><svg class="n"><use href="#i-cards"/></svg><i data-n="hand"></i></span><span title="Vàng đã thu"><i class="coin"></i><i data-n="gold"></i></span></div>`; }
+let seatEls = []; const goldOf = p => s.teams ? shown[p & ~1] : shown[p]; // partners share one treasure
 function buildSeats() {
   seatEls = s.hands.map((_, p) => { const d = document.createElement('div'); d.className = 'seat'; d.innerHTML = seatHTML(p); return d; });
   $('me').replaceChildren(seatEls[0]); placeSeats();
@@ -31,8 +36,8 @@ function buildSeats() {
 function placeSeats() { if (!s) return; const c = body.classList.contains('compact'); const box = c ? $('rivals') : $('tags'); $('rivals').className = 'n' + (seatEls.length - 1); document.querySelectorAll('#rivals .seat,#tags .seat').forEach(x => x.remove()); seatEls.slice(1).forEach(x => { x.style.transform = ''; box.append(x); }); }
 function paintSeats() {
   seatEls.forEach((d, p) => {
-    d.classList.toggle('on', s.phase !== 'over' && s.turn === p); d.querySelector('[data-n=hand]').textContent = s.hands[p].length; d.querySelector('[data-n=gold]').textContent = shown[p];
-    d.setAttribute('aria-label', `${NM(p)}: ${s.hands[p].length} lá trên tay, ${shown[p]} vàng${s.turn === p ? ', đang tới lượt' : ''}`);
+    d.classList.toggle('on', s.phase !== 'over' && s.turn === p); d.querySelector('[data-n=hand]').textContent = s.hands[p].length; d.querySelector('[data-n=gold]').textContent = goldOf(p);
+    d.setAttribute('aria-label', `${NM(p)}: ${s.hands[p].length} lá trên tay, ${goldOf(p)} vàng${s.teams ? (ours(p) ? ' của đội bạn' : ' của cả đội') : ''}${s.turn === p ? ', đang tới lượt' : ''}`);
   });
 }
 
@@ -40,12 +45,12 @@ function paintSeats() {
 const tagEls = new Map();
 function preview(b, card) { // what the battle looks like after I play `card` there
   const n = JSON.parse(JSON.stringify(b));
-  if (card.type === 'admiral') n.admiral = 1e9; else { let side = E.sideOf(n, 0); if (!side) n.sides.push(side = { player: 0, color: card.color, cards: [], captain: 0 }); side.cards.push(card.id); if (card.type === 'captain') side.captain = 1e9; }
-  return { lead: E.leader(n), mine: n.sides.find(x => x.player === 0) };
+  if (card.type === 'admiral') n.admiral = 1e9; else { let x = E.sideOf(n, 0); if (!x) n.sides.push(x = { player: 0, color: card.color, cards: [], by: [], captain: 0 }); x.cards.push(card.id); if (card.type === 'captain') x.captain = 1e9; }
+  return E.leader(n).player;
 }
 function fate(b, compact) {
   const l = E.leader(b).player; if (l === null) return ['', compact ? 'Đang hòa' : 'Đang hòa, chưa ai thu'];
-  return [l === 0 ? 'me' : '', compact ? `${NM(l)} sẽ thu` : `${NM(l)} thu ở lượt tới`];
+  return [ours(l) ? 'me' : '', compact ? `${side(l)} sẽ thu` : `${side(l)} thu ở lượt tới`];
 }
 function paintTags() {
   const narrow = body.classList.contains('compact'), busy = !narrow, compact = true, card = sel !== null ? CARDS[sel] : null, mine = canMove(); if (body.classList.toggle('busy', busy) !== paintTags.was) { paintTags.was = busy; tagEls.forEach(e => { e._size = null; }); }
@@ -54,17 +59,17 @@ function paintTags() {
     if (!View.battles.has(b.id)) continue;
     let el = tagEls.get(b.id); if (!el) { el = document.createElement('button'); el.className = 'tag'; el.dataset.battle = b.id; tagEls.set(b.id, el); $('tags').append(el); }
     const lead = E.leader(b).player, trump = b.admiral || b.sides.some(x => x.captain);
-    const sides = b.sides.map(x => `<span class="side ${x.player === lead && !(b.admiral && E.leader(b).by === 'admiral') ? 'lead' : ''}" style="--c:${FACTIONS[x.color].hex}">${emblem(x.color)}${E.strength(x)}${x.captain ? '<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>' : ''}${face(x.player, 's')}<small>${NM(x.player)}</small></span>`);
+    const sides = b.sides.map(x => `<span class="side ${x.player === lead && !(b.admiral && E.leader(b).by === 'admiral') ? 'lead' : ''}" style="--c:${FACTIONS[x.color].hex}">${emblem(x.color)}${E.strength(x)}${x.captain ? '<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>' : ''}${[...new Set(x.by ?? [x.player])].map(q => face(q, 's')).join('')}<small>${side(x.player)}</small></span>`);
     if (b.admiral) sides.push(`<span class="side ${E.leader(b).by === 'admiral' ? 'lead' : ''}" style="--c:#3b5688"><svg viewBox="0 0 32 32"><use href="#i-star"/></svg>${face(b.owner, 's')}<small>Đô đốc</small></span>`);
     let [cls, text] = fate(b, compact), state = '';
     if (card && mine && card.type !== 'merchant') {
       if (E.blocked(b, 0, card)) state = 'no';
-      else { state = 'yes'; const p = preview(b, card); [cls, text] = p.lead.player === 0 ? ['me', compact ? 'Bạn dẫn' : 'Đánh vào: bạn dẫn đầu'] : p.lead.player === null ? ['', compact ? 'Thành hòa' : 'Đánh vào: thành hòa'] : ['bad', compact ? 'Vẫn thua' : `Đánh vào: vẫn thua ${NM(p.lead.player)}`]; }
+      else { state = 'yes'; const p = preview(b, card); [cls, text] = ours(p) ? ['me', s.teams ? 'Đội bạn dẫn' : 'Bạn dẫn'] : p === null ? ['', 'Thành hòa'] : ['bad', 'Vẫn thua']; }
     }
     const html = `<span class="head"><span class="gold">${CARDS[b.ship].value}</span><span class="own">${face(b.owner, 's')}<span>${ofWhom(b)}</span></span></span>${sides.length ? `<span class="sides">${sides.join('')}</span>` : ''}<span class="fate ${cls}">${text}</span>`;
     if (el._h !== html) { el._h = html; el.innerHTML = html; el._size = null; }
     el.classList.toggle('yes', state === 'yes'); el.classList.toggle('no', state === 'no');
-    el.setAttribute('aria-label', `Thương thuyền ${CARDS[b.ship].value} vàng ${ofWhom(b)}. ${b.sides.map(x => `${NM(x.player)} ${faction(x.color)} sức mạnh ${E.strength(x)}${x.captain ? ', có thuyền trưởng' : ''}`).join('. ')}${b.admiral ? '. Có đô đốc' : ''}. ${text}.`);
+    el.setAttribute('aria-label', `Thương thuyền ${CARDS[b.ship].value} vàng ${ofWhom(b)}. ${b.sides.map(x => `${side(x.player)} ${faction(x.color)} sức mạnh ${E.strength(x)}${x.captain ? ', có thuyền trưởng' : ''}`).join('. ')}${b.admiral ? '. Có đô đốc' : ''}. ${text}.`);
   }
 }
 const vec = new THREE.Vector3();
@@ -125,9 +130,9 @@ function paintHand(fresh) {
 /* ── status line, draw button ── */
 const canMove = () => !!resolveMove;
 function why(r) {
-  return { otherColor: () => `Ở trận này bạn đang dùng ${faction(r.color)}. Mỗi người chỉ dùng một phe cho mỗi thương thuyền.`, colorTaken: () => `${NM(r.player)} đã dùng ${faction(r.color)} ở trận này. Hãy đánh phe khác.`,
-    captainNeedsShip: () => `Muốn đánh thuyền trưởng ${FACTIONS[r.color].name}, bạn phải có sẵn tàu ${FACTIONS[r.color].name} ở trận này.`, captainColor: () => `Tàu của bạn ở đây thuộc ${faction(r.color)}, nên chỉ nhận thuyền trưởng ${FACTIONS[r.color].name}.`,
-    admiralOwnOnly: () => 'Đô đốc chỉ bảo vệ thương thuyền của chính bạn.', merchantOnBattle: () => 'Thương thuyền không dùng để tấn công. Hãy thả nó xuống mặt biển.' }[r.why]();
+  return { otherColor: () => `Ở trận này ${s.teams ? 'đội bạn' : 'bạn'} đang dùng ${faction(r.color)}. Mỗi ${s.teams ? 'đội' : 'người'} chỉ dùng một phe cho mỗi thương thuyền.`, colorTaken: () => `${side(r.player)} đã dùng ${faction(r.color)} ở trận này. Hãy đánh phe khác.`,
+    captainNeedsShip: () => `Muốn đánh thuyền trưởng ${FACTIONS[r.color].name}, ${s.teams ? 'đội bạn' : 'bạn'} phải có sẵn tàu ${FACTIONS[r.color].name} ở trận này.`, captainColor: () => `Tàu của bạn ở đây thuộc ${faction(r.color)}, nên chỉ nhận thuyền trưởng ${FACTIONS[r.color].name}.`,
+    admiralOwnOnly: () => s.teams ? 'Đô đốc chỉ bảo vệ thương thuyền của bạn hoặc đồng đội.' : 'Đô đốc chỉ bảo vệ thương thuyền của chính bạn.', merchantOnBattle: () => 'Thương thuyền không dùng để tấn công. Hãy thả nó xuống mặt biển.' }[r.why]();
 }
 function paintStatus() {
   const me = canMove(), card = sel !== null ? CARDS[sel] : null; let t;
@@ -144,7 +149,14 @@ function paintTargets() {
   if (card && card.type !== 'merchant') for (const b of s.battles) if (!E.blocked(b, 0, card)) map[b.id] = true;
   View.setTargets(map, card?.type === 'merchant');
 }
-let dockH = 0; function paint(fresh) { if (!s) return; paintSeats(); paintHand(fresh); paintStatus(); paintTargets(); paintTags(); const h = $('dock').offsetHeight; if (Math.abs(h - dockH) > 6 && !press?.ghost) { dockH = h; freeSpace(); View.fit(); } }
+// Partners may look at each other's hands
+function paintMate() {
+  const box = $('mate'); box.hidden = !s.teams; if (!s.teams) return;
+  const n = new Map(); for (const id of s.hands[1].slice().sort((a, b) => sortKey(CARDS[a]) - sortKey(CARDS[b]))) { const c = CARDS[id], k = cardKey(c); n.set(k, { c, n: (n.get(k)?.n ?? 0) + 1 }); }
+  box.innerHTML = `${face(1, 's')}<b>Bài của ${NM(1)}</b>` + [...n.values()].map(({ c, n }) => `<span class="mini ${c.type}" style="--c:${c.color >= 0 ? FACTIONS[c.color].hex : c.type === 'admiral' ? '#3b5688' : '#fff'}">${c.type === 'merchant' ? c.value + '<i class="coin"></i>' : c.type === 'pirate' ? c.value + emblem(c.color) : c.type === 'captain' ? `<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>${emblem(c.color)}` : '<svg viewBox="0 0 32 32"><use href="#i-star"/></svg>'}${n > 1 ? `<em>×${n}</em>` : ''}</span>`).join('') + (s.hands[1].length ? '' : '<span>đã hết</span>');
+  box.setAttribute('aria-label', `Bài của ${NM(1)}: ${s.hands[1].map(id => cardName(CARDS[id])).join(', ') || 'đã hết'}`);
+}
+let dockH = 0; function paint(fresh) { if (!s) return; paintSeats(); paintMate(); paintHand(fresh); paintStatus(); paintTargets(); paintTags(); const h = $('dock').offsetHeight; if (Math.abs(h - dockH) > 6 && !press?.ghost) { dockH = h; freeSpace(); View.fit(); } }
 function freeSpace() { const compact = body.classList.contains('compact'), top = compact ? (seatEls.length > 1 ? $('rivals').getBoundingClientRect().bottom : 100) + 4 : body.classList.contains('flat') ? 12 : 62; View.opt.free = { x: 4, y: top, w: innerWidth - 8, h: Math.max(120, Math.min($('dock').getBoundingClientRect().top - 2, innerHeight - 90) - top) }; }
 
 let press = null, toastT; function toast(t, bad = true) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), Math.max(2400, t.length * 55)); if (bad) Sound.play('no'); }
@@ -227,9 +239,10 @@ function describe(p, a, before) {
 /* ── the game loop ── */
 const save = () => { if (game && !tut) store.set('save', s.phase === 'over' ? null : game); };
 function start(cfg, actions = []) {
-  run++; tut = null; resolveMove = null; sel = null; const seed = cfg.seed; s = E.create({ seed, players: cfg.players, first: cfg.first ?? null, order: cfg.order });
-  game = { seed, players: cfg.players, level: cfg.level, actions: [] }; $('log-list').replaceChildren();
-  for (const a of actions) { const caps = E.begin(s); for (const c of caps) log(s.turn, `${NM(s.turn)} thu thuyền ${c.gold} vàng`, true); log(s.turn, describe(s.turn, a, s.battles)); E.act(s, a); game.actions.push(a); }
+  run++; tut = null; resolveMove = null; sel = null; const seed = cfg.seed; s = E.create({ seed, players: cfg.players, teams: !!cfg.teams, first: cfg.first ?? null, order: cfg.order });
+  game = { seed, players: cfg.players, level: cfg.level, teams: !!cfg.teams, actions: [] }; $('log-list').replaceChildren();
+  const caught = () => { const caps = E.begin(s); for (const c of caps) log(s.turn, `${side(s.turn)} thu thuyền ${c.gold} vàng`, true); };
+  for (const a of actions) { do caught(); while (s.phase === 'begin'); log(s.turn, describe(s.turn, a, s.battles)); E.act(s, a); game.actions.push(a); }
   shown = s.captured.map(E.gold); document.querySelectorAll('.prize').forEach(x => x.remove()); for (const el of tagEls.values()) el.remove(); tagEls.clear(); for (const el of cardEls.values()) el.remove(); cardEls.clear();
   body.classList.remove('title'); $('over').hidden = $('menu').hidden = true; $('lesson').hidden = true; $('seed-out').textContent = seed;
   View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; resize(); buildSeats(); View.show(s); paint(true); resize(); View.setMode('play'); save();
@@ -243,9 +256,10 @@ async function loop(r) {
     View.setActive(p); View.setPiles(s.deck.length, s.discard.length);
     if (me) Sound.play('turn'); paint();
     if (caps.length) {
-      const sum = caps.reduce((t, c) => t + c.gold, 0); for (const c of caps) log(p, `${NM(p)} thu thuyền ${c.gold} vàng`, true); $('status').textContent = me ? `Bạn thu ${sum} vàng!` : `${NM(p)} thu ${sum} vàng`;
+      const sum = caps.reduce((t, c) => t + c.gold, 0); for (const c of caps) log(p, `${side(p)} thu thuyền ${c.gold} vàng`, true); $('status').textContent = me ? `${side(0)} thu ${sum} vàng!` : `${side(p)} thu ${sum} vàng`;
       await View.capture(caps, p, me ? 1900 : 640, me); if (r !== run) return; shown[p] = E.gold(s.captured[p]); paintSeats();
     }
+    if (s.phase === 'begin') { await later(150, r); continue; } // a partner without cards sits out
     let a; const before = s.battles.slice();
     if (me) { View.focus(null); if (tut) tut.next(); a = await new Promise(done => { resolveMove = done; paint(); }); if (r !== run) return; }
     else { const t = performance.now(); a = tut ? tut.bot() : Bots.pick(E.view(s, p), game.level, rand); await later(Math.max(20, (caps.length ? 40 : 430) - (performance.now() - t)), r); }
@@ -265,10 +279,10 @@ async function showMove(p, a, ms, bot) {
 }
 async function finish(r) {
   paint(); View.setTargets(); await later(900, r); if (tut) return; store.set('save', null);
-  const rows = E.scores(s).sort((x, y) => y.total - x.total || x.player - y.player), top = Math.max(1, ...rows.map(x => x.won)), win = rows.filter(x => x.winner), mine = rows.find(x => !x.player);
-  $('over-h').textContent = mine.winner ? (win.length > 1 ? 'Đồng hạng nhất' : 'Bạn thắng') : `${NM(win[0].player)} thắng`;
-  $('over-p').textContent = mine.winner ? (win.length > 1 ? `Bạn và ${win.filter(x => x.player).map(x => NM(x.player)).join(', ')} cùng có ${mine.total} điểm.` : `Hơn người thứ hai ${mine.total - rows[1].total} điểm.`) : `Bạn kém ${rows[0].total - mine.total} điểm${mine.lost ? `, và mất ${mine.lost} vì thương thuyền còn trên tay` : ''}.`;
-  $('scores').innerHTML = rows.map(x => `<li class="${x.winner ? 'win' : ''}">${face(x.player)}<div class="d"><b>${NM(x.player)}</b><span>+${x.won} từ ${x.ships} thuyền</span><span class="minus">−${x.lost} trên tay</span></div><span class="t">${x.total < 0 ? '−' + -x.total : x.total}</span><div class="meter"><i class="won" style="width:${Math.max(0, x.won - x.lost) / top * 100}%"></i><i class="lost" style="width:${Math.min(100, x.lost / top * 100)}%"></i></div></li>`).join('');
+  const rows = E.scores(s).sort((x, y) => y.total - x.total || x.player - y.player), who = x => x.members.map(NM).join(' và '), top = Math.max(1, ...rows.map(x => x.won)), win = rows.filter(x => x.winner), mine = rows.find(x => !x.player);
+  $('over-h').textContent = mine.winner ? (win.length > 1 ? 'Đồng hạng nhất' : s.teams ? 'Đội bạn thắng' : 'Bạn thắng') : `${side(win[0].player)} thắng`;
+  $('over-p').textContent = mine.winner ? (win.length > 1 ? `${side(0)} và ${win.filter(x => x.player).map(x => side(x.player)).join(', ')} cùng có ${mine.total} điểm.` : `Hơn ${s.teams ? 'đội' : 'người'} thứ hai ${mine.total - rows[1].total} điểm.`) : `${side(0)} kém ${rows[0].total - mine.total} điểm${mine.lost ? `, và mất ${mine.lost} vì thương thuyền còn trên tay` : ''}.`;
+  $('scores').innerHTML = rows.map(x => `<li class="${x.winner ? 'win' : ''}"><div class="faces">${x.members.map(p => face(p)).join('')}</div><div class="d"><b>${who(x)}</b><span>+${x.won} từ ${x.ships} thuyền</span><span class="minus">−${x.lost} trên tay</span></div><span class="t">${x.total < 0 ? '−' + -x.total : x.total}</span><div class="meter"><i class="won" style="width:${Math.max(0, x.won - x.lost) / top * 100}%"></i><i class="lost" style="width:${Math.min(100, x.lost / top * 100)}%"></i></div></li>`).join('');
   open('over', true); Sound.play(mine.winner ? 'win' : 'lose'); View.setActive(win[0].player);
 }
 
@@ -295,7 +309,7 @@ function lesson(text, i, n, last) { $('lesson-text').textContent = text; $('less
 
 /* ── screens ── */
 const newSeed = () => 1 + Math.floor(Math.random() * 999999);
-function play(seed) { const cfg = { seed: seed || newSeed(), players: prefs.rivals + 1, level: prefs.level }; loop(start(cfg)); }
+function play(seed) { const cfg = { seed: seed || newSeed(), players: prefs.rivals + 1, level: prefs.level, teams: prefs.rivals === 5 && !!prefs.teams }; loop(start(cfg)); }
 function resume(sv) { loop(start(sv, sv.actions)); }
 function title() {
   run++; tut = null; resolveMove = null; sel = null; s = null; game = null; body.classList.add('title'); $('over').hidden = $('menu').hidden = $('lesson').hidden = $('log').hidden = true; $('b-log').setAttribute('aria-expanded', false);
@@ -303,7 +317,7 @@ function title() {
   const at = E.create({ seed: 5, players: 5 }), c = (t, v, k) => CARDS.find(x => x.type === t && (v == null || x.value === v) && (k == null || x.color === k)).id;
   at.battles = [{ id: 1, ship: c('merchant', 8), owner: 0, admiral: 0, sides: [{ player: 1, color: 0, cards: [c('pirate', 4, 0), c('captain', null, 0)], captain: 1 }, { player: 2, color: 1, cards: [c('pirate', 3, 1)], captain: 0 }, { player: 3, color: 2, cards: [c('pirate', 4, 2)], captain: 0 }, { player: 4, color: 3, cards: [c('pirate', 3, 3)], captain: 0 }] }, { id: 2, ship: c('merchant', 4), owner: 3, admiral: 0, sides: [] }];
   at.captured = [[], [c('merchant', 7)], [c('merchant', 6)], [c('merchant', 5)], [c('merchant', 3)]];
-  View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; View.show(at); View.setMode('title'); const sv = store.get('save'); $('b-resume').hidden = !sv?.actions?.length; if (sv) $('b-resume').textContent = `Chơi tiếp ván dở với ${sv.players - 1} bot, mức ${LEVELS[sv.level]?.toLowerCase()}`; resize();
+  View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; View.show(at); View.setMode('title'); const sv = store.get('save'); $('b-resume').hidden = !sv?.actions?.length; if (sv) $('b-resume').textContent = `Chơi tiếp ván dở ${sv.players} người${sv.teams ? ' theo đội' : ''}, mức ${LEVELS[sv.level]?.toLowerCase()}`; resize();
 }
 let opener; function open(id, on) { $(id).hidden = !on; if (on) { opener = document.activeElement; $(id).querySelector('button,input')?.focus({ preventScroll: true }); } else opener?.focus?.({ preventScroll: true }); }
 function resize() {
@@ -327,10 +341,11 @@ document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { if 
 $('menu').onclick = e => { if (e.target === $('menu')) open('menu', false); };
 $('b-copy').onclick = () => navigator.clipboard.writeText(String(game.seed)).then(() => { $('b-copy').textContent = 'Đã sao chép'; setTimeout(() => { $('b-copy').textContent = 'Sao chép'; }, 1500); }).catch(() => toast('Không sao chép được. Hãy ghi lại mã này.'));
 $('b-start').onclick = () => play(parseInt($('seed').value.replace(/\D/g, ''), 10) || 0); $('b-learn').onclick = learn; $('b-resume').onclick = () => { const sv = store.get('save'); if (sv) resume(sv); };
-$('b-again').onclick = () => play(); $('b-same').onclick = () => { const g = game; loop(start({ seed: g.seed, players: g.players, level: g.level })); }; $('b-home').onclick = $('b-quit').onclick = title; $('lesson-skip').onclick = title; $('lesson-next').onclick = () => play();
+$('b-again').onclick = () => play(); $('b-same').onclick = () => { const g = game; loop(start({ seed: g.seed, players: g.players, level: g.level, teams: g.teams })); }; $('b-home').onclick = $('b-quit').onclick = title; $('lesson-skip').onclick = title; $('lesson-next').onclick = () => play();
 const radios = (box, key, items) => { $(box).innerHTML = items.map(([v, t]) => `<label><input type="radio" name="${key}" id="${key}-${v}" value="${v}" ${prefs[key] === v ? 'checked' : ''}><span>${t}</span></label>`).join(''); $(box).onchange = e => { prefs[key] = +e.target.value; applyPrefs(); }; };
-radios('p-rivals', 'rivals', [1, 2, 3, 4].map(n => [n, n])); radios('p-level', 'level', LEVELS.map((t, i) => [i, t]));
-$('rules').innerHTML = ['Đầu lượt, bạn thu mọi thương thuyền mà bạn đang dẫn đầu, và thuyền của bạn nếu chưa ai tấn công.', 'Sau đó làm đúng một việc: rút bài, thả thương thuyền, đánh tàu hải tặc, đặt thuyền trưởng hoặc đô đốc.', 'Mỗi người dùng một phe cho mỗi thương thuyền, không trùng phe người khác. Sức mạnh là tổng các tàu cùng phe.', 'Thuyền trưởng cần tàu cùng phe của bạn đã có ở đó. Đô đốc chỉ bảo vệ thuyền của bạn. Cả hai thắng mọi tàu thường; lá đặt sau cùng thắng.', 'Hòa thì thuyền ở lại trên biển đến khi có người vượt lên.', 'Hết chồng rút thì chỉ đánh hoặc bỏ một lá, không được bỏ thương thuyền. Ván kết thúc khi có người hết bài.', 'Điểm là vàng thu được trừ vàng trên thương thuyền còn trên tay.'].map(t => `<li>${t}</li>`).join('');
+radios('p-rivals', 'rivals', [1, 2, 3, 4, 5].map(n => [n, n < 4 ? n + 1 : `${n + 1}<small>mở rộng</small>`])); radios('p-teams', 'teams', [[0, 'Mỗi người tự chơi'], [1, 'Theo đội 3 × 2']]);
+const sixSeats = () => { $('f-teams').hidden = prefs.rivals !== 5; }; $('p-rivals').addEventListener('change', sixSeats); sixSeats(); radios('p-level', 'level', LEVELS.map((t, i) => [i, t]));
+$('rules').innerHTML = ['Đầu lượt, bạn thu mọi thương thuyền mà bạn đang dẫn đầu, và thuyền của bạn nếu chưa ai tấn công.', 'Sau đó làm đúng một việc: rút bài, thả thương thuyền, đánh tàu hải tặc, đặt thuyền trưởng hoặc đô đốc.', 'Mỗi người dùng một phe cho mỗi thương thuyền, không trùng phe người khác. Sức mạnh là tổng các tàu cùng phe.', 'Thuyền trưởng cần tàu cùng phe của bạn đã có ở đó. Đô đốc chỉ bảo vệ thuyền của bạn. Cả hai thắng mọi tàu thường; lá đặt sau cùng thắng.', 'Hòa thì thuyền ở lại trên biển đến khi có người vượt lên.', 'Hết chồng rút thì chỉ đánh hoặc bỏ một lá, không được bỏ thương thuyền. Ván kết thúc khi có người hết bài.', 'Điểm là vàng thu được trừ vàng trên thương thuyền còn trên tay.', 'Bàn 6 người theo đội: hai người ngồi cạnh nhau là một đội, xem được bài của nhau, dùng chung một phe ở mỗi trận và chung kho vàng. Người đi trước trong đội thu thuyền cho cả hai. Đô đốc bảo vệ được thuyền của đồng đội. Ván kết thúc khi cả hai người của một đội hết bài.'].map(t => `<li>${t}</li>`).join('');
 addEventListener('pointerdown', Sound.wake, { capture: true }); addEventListener('keydown', Sound.wake, { capture: true });
 
 /* ── boot ── */
@@ -339,7 +354,7 @@ async function boot(saved) {
   if (!window.THREE) return fail('Không tải được thư viện 3D. Hãy kiểm tra mạng rồi tải lại trang.');
   bar.style.width = '15%'; await Promise.race([Promise.all(['800 40px "Alegreya Sans"', '500 17px "Alegreya Sans"', '600 40px "Grenze Gotisch Variable"'].map(f => document.fonts.load(f, 'Đèn Bão 8'))), new Promise(r => setTimeout(r, 2500))]).catch(() => {}); bar.style.width = '25%'; await new Promise(r => setTimeout(r, 30));
   try { Tex.dress(document.documentElement, Art.materials().woodCanvas); bar.style.width = '45%'; await new Promise(r => setTimeout(r, 30)); View.init($('sea')); } catch (e) { console.error(e); return fail('Trình duyệt này chưa bật WebGL nên không vẽ được cảnh 3D. Hãy thử trình duyệt khác.'); }
-  View.hooks.frame = placeTags; View.hooks.sound = (n, ...a) => Sound.play(n, ...a); View.hooks.coin = (p, n) => { shown[p]++; Sound.play('coin', n); const el = seatEls[p]?.querySelector('[data-n=gold]'); if (el) { el.textContent = shown[p]; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } };
+  View.hooks.frame = placeTags; View.hooks.sound = (n, ...a) => Sound.play(n, ...a); View.hooks.coin = (p, n) => { shown[p]++; Sound.play('coin', n); for (const q of s.teams ? [p, p + 1] : [p]) { const el = seatEls[q]?.querySelector('[data-n=gold]'); if (el) { el.textContent = goldOf(q); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } } };
   View.hooks.prize = (g, at, big) => { const d = document.createElement('b'); d.className = 'prize' + (big ? ' big' : ''); d.textContent = '+' + g; d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; body.append(d); setTimeout(() => d.remove(), (big ? 1700 : 900) / View.opt.speed); };
   View.hooks.lost = () => toast('Trình duyệt vừa ngắt cảnh 3D. Tải lại trang để chơi tiếp, ván đã được lưu.');
   applyPrefs(); title(); View.opt.hold = true; await photograph(k => { bar.style.width = 45 + k * 55 + '%'; }); View.opt.hold = false; if (saved?.game?.actions && !saved.tut) resume(saved.game); bar.style.width = '100%'; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 600);

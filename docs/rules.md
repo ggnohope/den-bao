@@ -18,7 +18,8 @@ Factions: Đinh Ba (red, trident), Mỏ Neo (blue, anchor), Mắt Thần (green,
 
 ## A turn
 
-2 to 5 players, 6 cards each, no hand limit. The first player is drawn at random (**ours**).
+2 to 6 players, 6 cards each, no hand limit. The rulebook seats 2 to 5 on their own and 6 in pairs; six on their own
+is an extra table size (**ours**), with the same rules. The first player is drawn at random (**ours**).
 
 First you collect every merchant ship that is yours and unattacked, or on which you alone hold the highest strength.
 The cards used in that battle go to the discard pile. Then you do exactly one thing:
@@ -44,9 +45,21 @@ The cards used in that battle go to the discard pile. Then you do exactly one th
   before the last card was drawn (**ours**: otherwise they would have no legal move). Ships still at sea score nothing.
 - Score: gold collected minus gold on the merchant ships in your hand. Equal scores share the win.
 
+## Six in pairs
+
+Seats 1+2, 3+4 and 5+6 are partners and sit side by side. Everyone plays their own cards; partners cannot trade cards but
+see each other's hands.
+
+- The first of a pair opens the game (**ours**), and only the first of a pair collects ships, for both.
+- A pair is one side in a battle: one faction, strengths added. A captain may go on the partner's pirate ship
+  (**ours**, read from "partners attack as a team"). The admiral may defend the partner's merchant ship.
+- Once the draw pile is empty, a partner without cards sits out. The game ends when both partners of a pair have none.
+- The pair's gold counts together, and so do merchant ships left in both hands.
+
 ## On the screen
 
 - Everyone's collected gold is shown (**ours**: it is public when it is won, so nobody has to keep count).
 - Computer players get only what a person in their seat could know. A test swaps all hidden cards and checks that their
   choice stays the same.
-- Not in this version: partnership play for 4, 6 or 8, and online games.
+- Tables of 5 and 6 get a wider sea.
+- Not in this version: partnership play for 4 or 8.

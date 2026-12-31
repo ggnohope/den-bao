@@ -2,7 +2,7 @@
    Shows the state; never changes the rules. main.js calls play…() and capture() and awaits them. */
 const View = (() => {
   const T = THREE, TOP = Art.TOP, { clamp, mix, waterHeight: water, waterUniforms: wave } = Art, TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z);
-  let gl, scene, cam, el, world, W = 1, H = 1, A = 9, B = 5.6, S = 1.2, tall = false, players = 0, key, lamp, piles = {};
+  let gl, scene, cam, el, world, W = 1, H = 1, A = 9, B = 5.6, S = 1.2, tall = false, players = 0, teams = false, key, lamp, piles = {};
   const opt = { speed: 1, reduced: false, auto: true, quality: 'auto', free: { x: 0, y: 0, w: 1, h: 1 } };
   const seats = [], battles = new Map(), units = new Set(), hooks = { frame: null };
   let tweens = [], active = -1, mode = 'title';
@@ -36,14 +36,15 @@ const View = (() => {
   }
 
   const ANGLES = {
-    wide: { 1: [270], 2: [226, 314], 3: [188, 270, 352], 4: [180, 238, 302, 360] },
-    tall: { 1: [270], 2: [238, 302], 3: [208, 270, 332], 4: [196, 247, 293, 344] },
+    wide: { 1: [270], 2: [226, 314], 3: [188, 270, 352], 4: [180, 238, 302, 360], 5: [172, 219, 270, 321, 368] },
+    tall: { 1: [270], 2: [238, 302], 3: [208, 270, 332], 4: [196, 247, 293, 344], 5: [184, 226, 270, 314, 356] },
   };
   function layout() {
     W = innerWidth; H = innerHeight; gl.setSize(W, H, false); cam.aspect = W / H;
     const t = H > W * 1.05;
     if (world && t === tall && world.n === players) return fit();
-    tall = t; [A, B] = tall ? [5.2, 7] : [9, 5.6]; S = tall ? 1.42 : 1.36;
+    tall = t; const big = players > 4; // five and six sit at the extended table
+    [A, B] = tall ? (big ? [5.8, 7.8] : [5.2, 7]) : big ? [10.4, 6.3] : [9, 5.6]; S = tall ? 1.42 : 1.36;
     const keep = [...battles.values()], stacks = seats.map(s => s.gold);
     if (world) scene.remove(world.g);
     const g = new T.Group(); world = { g, n: players }; scene.add(g);
@@ -197,7 +198,7 @@ const View = (() => {
     if (ms) { const s = b.unit; hooks.sound?.('cannon', c.value); smoke(u); tween(420, t => { s.roll = Math.sin(t * 9) * .1 * (1 - t); }, ease.line); }
   }
   async function addDoll(id, player, type, color, ms) {
-    const b = battles.get(id), host = type === 'admiral' ? b.unit : b.fleets.get(player).ships.reduce((x, y) => (y.value > x.value ? y : x));
+    const b = battles.get(id), fleet = b.fleets.get(player) || [...b.fleets.values()].find(f => f.color === color), host = type === 'admiral' ? b.unit : fleet.ships.reduce((x, y) => (y.value > x.value ? y : x));
     const m = new T.Mesh(type === 'admiral' ? Art.admiralDoll() : Art.captainDoll(color), Art.peg); m.castShadow = true; const s = type === 'admiral' ? .78 : .72; m.scale.setScalar(s);
     const [x, y, z] = host.geo.castle; m.position.set(x, y, z); host.hull.add(m); if (type === 'admiral') b.admiral = m;
     const halo = new T.Sprite(new T.SpriteMaterial({ map: Art.glow(), color: '#ffc45a', transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending })); halo.scale.setScalar(1.7); halo.position.set(x, y + .4, z); host.hull.add(halo);
@@ -216,11 +217,11 @@ const View = (() => {
   async function capture(list, player, ms, big) {
     const s = seats[player], after = []; let order = 0;
     for (const c of list) {
-      const b = battles.get(c.battle.id), p = b.unit.g.position, mine = b.fleets.get(player); b.leaving = true; b.slot = null;
+      const b = battles.get(c.battle.id), p = b.unit.g.position; b.leaving = true; b.slot = null;
       if (big) focus(p.clone().lerp(s.at, .25), 1);
       shock(p, b.L, ms, big); sparkle(p.x, p.y + .6, p.z, big ? 110 : 34); if (big || c.gold > 5) flare.at = p; flare.k = big ? 1 : .55; hooks.prize?.(c.gold, toScreen(tmp2.copy(p).setY(b.unit.geo.height * S * .8)), big); hooks.sound?.('capture', c.gold, big);
       for (const f of b.fleets.values()) f.ships.forEach((u, i) => {
-        if (f !== mine) { u.busy = false; const way = i % 2 ? 1 : -1; after.push(tween(ms * .62, t => { u.sink = t * 1.7; u.roll = way * t * 1.25; u.pitch = t * .5; }, ease.in).then(() => remove(u))); if (big || !i) splash(u.g.position.x, u.g.position.z, 8, .6); }
+        if (!Engine.same(teams, f.player, player)) { u.busy = false; const way = i % 2 ? 1 : -1; after.push(tween(ms * .62, t => { u.sink = t * 1.7; u.roll = way * t * 1.25; u.pitch = t * .5; }, ease.in).then(() => remove(u))); if (big || !i) splash(u.g.position.x, u.g.position.z, 8, .6); }
         else after.push(sailHome(u, s, ms * .95, .5 + i * .3));
       });
       if (big) await tween(ms * .16, t => { b.unit.sink = -Math.sin(t * Math.PI) * .25; }, ease.line);
@@ -284,8 +285,8 @@ const View = (() => {
   /* ── state → table, without animation (resume, tutorial, title picture) ── */
   function clear() { tweens = []; flare.at = null; for (const b of battles.values()) b.ring?.removeFromParent(); battles.clear(); for (const u of [...units]) remove(u); coins.forEach(c => { c.mode = 'off'; c.b = null; }); seats.forEach(s => { s.gold = 0; }); ripples.forEach(r => { r.free = true; r.m.visible = false; }); if (target.harbor) target.harbor.visible = false; eye.kTo = eye.k = 0; }
   function show(state) {
-    clear(); players = state.players; layout();
-    for (const b of state.battles) { addMerchant(b, 0); for (const s of b.sides) for (const id of s.cards) { const c = Engine.CARDS[id]; c.type === 'pirate' ? addPirate(b.id, s.player, id, 0) : addDoll(b.id, s.player, 'captain', c.color, 0); } if (b.admiral) addDoll(b.id, b.owner, 'admiral', -1, 0); }
+    clear(); players = state.players; teams = state.teams; layout();
+    for (const b of state.battles) { addMerchant(b, 0); for (const s of b.sides) s.cards.forEach((id, i) => { const c = Engine.CARDS[id], who = s.by?.[i] ?? s.player; c.type === 'pirate' ? addPirate(b.id, who, id, 0) : addDoll(b.id, who, 'captain', c.color, 0); }); if (b.admiral) addDoll(b.id, b.owner, 'admiral', -1, 0); }
     for (const u of units) { u.g.position.copy(u.to); u.h = u.hTo; }
     state.captured.forEach((ids, p) => { let g = Engine.gold(ids); for (const c of coins) if (c.mode === 'off' && g-- > 0) { c.mode = 'stack'; c.seat = seats[p]; c.i = seats[p].gold++; } });
     setPiles(state.deck.length, state.discard.length); active = -1;
