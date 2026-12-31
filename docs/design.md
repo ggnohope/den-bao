@@ -87,6 +87,8 @@ red for the last ten seconds.
 ## Motion and sound
 
 - Bot turns take at most 1.5 s, half of that at 2×. The camera leans toward the battle and comes back by itself.
+- On a slow machine the game draws with fewer pixels by itself. If that does not make it faster (battery saver limits the
+  frame rate), the sharp picture comes back.
 - *Giảm chuyển động*, or the system setting, stops the waves, sparks and camera moves; pieces still move so the game
   can be followed.
 - All sound is synthesised: a knock and splash, a low cannon, a bell for a capture, coins climbing a pentatonic scale.

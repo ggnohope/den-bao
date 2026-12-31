@@ -333,10 +333,9 @@ const View = (() => {
   }
 
   /* ── frame ── */
-  const perf = { ms: 16, n: 0, level: 0 };
-  const STEPS = [[2, 2048], [1.5, 1024], [1.15, 1024], [1, 0], [.8, 0]];
-  function setQuality(level) { perf.level = clamp(level, 0, STEPS.length - 1); const [ratio, shadow] = STEPS[perf.level]; gl.setPixelRatio(Math.min(devicePixelRatio || 1, ratio)); gl.setSize(W, H, false); const on = shadow > 0; if (key.shadow.mapSize.x !== shadow && on) { key.shadow.mapSize.set(shadow, shadow); key.shadow.map?.dispose(); key.shadow.map = null; } if (key.castShadow !== on) key.castShadow = on; perf.n = 0; }
-  function adapt(dt) { if (dt > .4) return; perf.ms += (dt * 1000 - perf.ms) * .06; if (++perf.n < 90 || opt.quality !== 'auto') return; perf.n = 0; if (perf.ms > 24 && perf.level < STEPS.length - 1) { setQuality(perf.level + 1); perf.ms = 16; } }
+  const STEPS = [[2, 2048], [1.5, 1024], [1.15, 1024], [1, 0], [.8, 0]], perf = { level: 0 }, pace = Pace.create(STEPS.length - 1);
+  function setQuality(level) { perf.level = clamp(level, 0, STEPS.length - 1); const [ratio, shadow] = STEPS[perf.level]; gl.setPixelRatio(Math.min(devicePixelRatio || 1, ratio)); gl.setSize(W, H, false); const on = shadow > 0; if (key.shadow.mapSize.x !== shadow && on) { key.shadow.mapSize.set(shadow, shadow); key.shadow.map?.dispose(); key.shadow.map = null; } if (key.castShadow !== on) key.castShadow = on; pace.wait(); }
+  function adapt(dt) { if (opt.quality !== 'auto') return; const level = pace.next(dt, perf.level); if (level !== perf.level) setQuality(level); }
   function frame(dt) {
     clock += dt; if (!world) return;
     for (const t of tweens.slice()) { t.t += dt * 1000 * opt.speed; const k = Math.min(1, t.t / t.ms); t.fn?.(t.e(k)); if (k >= 1) { tweens.splice(tweens.indexOf(t), 1); t.done(); } }
@@ -344,9 +343,9 @@ const View = (() => {
     floatUnits(dt); moveWakes(); moveCoins(dt); moveSparks(dt); moveRings(); moveCamera(dt);
     const s = seats[active]; seats.forEach((q, i) => { q.lan.set(mode === 'title' ? 1 : i === active ? 1 : 0, dt); if (!opt.reduced) q.doll.position.y = q.at.y + (i === active && mode === 'play' ? Math.abs(Math.sin(clock * 5)) * .07 : 0); });
     const L = s || (mode === 'title' ? seats[0] : null), hot = flare.at && mode === 'play'; if (hot) lamp.position.lerp(tmp.set(flare.at.x, 2.4, flare.at.z + 1), 1 - Math.exp(-dt * 26)); else if (L) { const p = L.lan.g.position; lamp.position.lerp(tmp.set(p.x * .88, 1.9, p.z * .88), 1 - Math.exp(-dt * 7)); } lamp.intensity += ((hot ? 30 + 30 * flare.k : L ? (mode === 'title' ? 16 : 30) : 0) - lamp.intensity) * Math.min(1, dt * (hot ? 14 : 6)); if (!opt.reduced && L) lamp.intensity *= 1 + Math.sin(clock * 11) * .012;
-    hooks.frame?.(dt); if (shots.length) { const t = performance.now(); do shoot(shots.shift()); while (shots.length && performance.now() - t < 40); perf.n = 0; } if (opt.hold) return; gl.render(scene, cam); adapt(dt);
+    hooks.frame?.(dt); if (shots.length) { const t = performance.now(); do shoot(shots.shift()); while (shots.length && performance.now() - t < 40); pace.wait(); } if (opt.hold) return; gl.render(scene, cam); adapt(dt);
   }
 
   return { portrait, init, layout, get ready() { return !!gl; }, fit: () => world && fit(), show, clear, addMerchant, addPirate, addDoll, flyCard, capture, setPiles, setTargets, target, focus, orbit, zoom, resetCamera, setMode, toScreen, pick, wait, tween, battles, seats, opt, hooks, setQuality, perf,
-    setActive: p => { active = p; }, info: () => ({ calls: gl.info.render.calls, tris: gl.info.render.triangles, level: perf.level, ms: perf.ms, tall }) };
+    setActive: p => { active = p; }, info: () => ({ calls: gl.info.render.calls, tris: gl.info.render.triangles, level: perf.level, ms: pace.ms, tall }) };
 })();

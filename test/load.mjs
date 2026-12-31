@@ -3,11 +3,11 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const html = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
-for (const id of ['engine', 'bots']) {
+for (const id of ['engine', 'bots', 'pace']) {
   const code = html.match(new RegExp(`<script id="${id}">([\\s\\S]*?)</script>`))[1];
   vm.runInThisContext(code, { filename: id });
 }
-export const { Engine, Bots } = globalThis;
+export const { Engine, Bots, Pace } = globalThis;
 
 // Plays one bot-only game. levels: 0, 1, 2 or a function (view, rand) → action for each seat.
 export function play(seed, levels, { check, teams = false } = {}) {

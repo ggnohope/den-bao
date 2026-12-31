@@ -38,6 +38,7 @@ against the Docker image at desktop, tablet and phone size, one of them online b
 | `src/texture.js` | Wood, sailcloth, rope, brass, parchment, leather and water, all painted by code |
 | `src/art.js` | Ships, dolls, lanterns, table and sea |
 | `src/view.js` | The 3D table: layout, camera, animation, card pictures taken from the models |
+| `src/pace.js` | When to draw with fewer pixels on a slow machine |
 | `src/sound.js` | Synthesised sound |
 | `src/net.js` | The socket: reconnecting, stored seats |
 | `src/game.js` | Turns, hand, labels, tutorial, rooms, saving |
