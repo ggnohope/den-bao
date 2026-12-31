@@ -36,12 +36,19 @@ function buildSeats() {
   seatEls = s.hands.map((_, p) => { const d = document.createElement('div'); d.className = 'seat'; d.innerHTML = seatHTML(p); return d; });
   $('me').replaceChildren(seatEls[0]); placeSeats();
 }
-function placeSeats() { if (!s) return; const c = body.classList.contains('compact'); const box = c ? $('rivals') : $('tags'); $('rivals').className = 'n' + (seatEls.length - 1); document.querySelectorAll('#rivals .seat,#tags .seat').forEach(x => x.remove()); seatEls.slice(1).forEach(x => { x.style.transform = ''; box.append(x); }); }
+// Plates and labels follow the table on every frame. Their shadow reaches outside them, and some browsers (Safari) leave
+// that part behind as a trail. So each one lies in a clear box larger than its shadow, and only the box moves.
+const ROOM = 64;
+function carry(el) { const box = document.createElement('div'); box.className = 'mover'; box.append(el); return el._box = box; }
+let bar = { x: 1e4, y: 0 }; // the buttons in the corner: no plate goes under them
+const move = (el, x, y) => { el._box.style.transform = `translate(${Math.round(x) - ROOM}px,${Math.round(y) - ROOM}px)`; };
+function placeSeats() { if (!s) return; const c = body.classList.contains('compact'); const box = c ? $('rivals') : $('tags'); $('rivals').className = 'n' + (seatEls.length - 1); document.querySelectorAll('#rivals .seat').forEach(x => x.remove()); document.querySelectorAll('#tags .seat').forEach(x => x._box.remove()); seatEls.slice(1).forEach(x => box.append(c ? x : carry(x))); }
 function paintSeats() {
   seatEls.forEach((d, p) => {
     d.classList.toggle('on', s.phase !== 'over' && s.turn === p); d.querySelector('[data-n=hand]').textContent = s.hands[p].length; d.querySelector('[data-n=gold]').textContent = goldOf(p);
     const away = room?.started && !room.seats[chairNo(p)]?.online; d.classList.toggle('away', !!away);
     d.setAttribute('aria-label', `${NM(p)}${away ? ' (mất kết nối)' : ''}: ${s.hands[p].length} lá trên tay, ${goldOf(p)} vàng${s.teams ? (ours(p) ? ' của đội bạn' : ' của cả đội') : ''}${s.turn === p ? ', đang tới lượt' : ''}`);
+    d._size = null; // a longer number makes a wider plate
   });
 }
 
@@ -58,10 +65,10 @@ function fate(b, compact) {
 }
 function paintTags() {
   const narrow = body.classList.contains('compact'), busy = !narrow, compact = true, card = sel !== null ? CARDS[sel] : null, mine = canMove(); if ((body.classList.toggle('busy', busy), body.classList.toggle('slim', s.battles.length > (narrow ? 1 : 3))) !== paintTags.was) { paintTags.was = body.classList.contains('slim'); tagEls.forEach(e => { e._size = null; }); }
-  for (const [id, el] of tagEls) if (!s.battles.some(b => b.id === id)) { el.remove(); tagEls.delete(id); }
+  for (const [id, el] of tagEls) if (!s.battles.some(b => b.id === id)) { el._box.remove(); tagEls.delete(id); }
   for (const b of s.battles) {
     if (!View.battles.has(b.id)) continue;
-    let el = tagEls.get(b.id); if (!el) { el = document.createElement('button'); el.className = 'tag'; el.dataset.battle = b.id; tagEls.set(b.id, el); $('tags').append(el); }
+    let el = tagEls.get(b.id); if (!el) { el = document.createElement('button'); el.className = 'tag'; el.dataset.battle = b.id; tagEls.set(b.id, el); $('tags').append(carry(el)); }
     const lead = E.leader(b).player, trump = b.admiral || b.sides.some(x => x.captain);
     const sides = b.sides.map(x => `<span class="side ${x.player === lead && !(b.admiral && E.leader(b).by === 'admiral') ? 'lead' : ''}" style="--c:${FACTIONS[x.color].hex}">${emblem(x.color)}${E.strength(x)}${x.captain ? '<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>' : ''}${[...new Set(x.by ?? [x.player])].map(q => face(q, 's')).join('')}<small>${esc(side(x.player))}</small></span>`);
     if (b.admiral) sides.push(`<span class="side ${E.leader(b).by === 'admiral' ? 'lead' : ''}" style="--c:#3b5688"><svg viewBox="0 0 32 32"><use href="#i-star"/></svg>${face(b.owner, 's')}<small>Đô đốc</small></span>`);
@@ -80,22 +87,24 @@ const vec = new THREE.Vector3();
 function placeTags(dt) {
   if (!s || body.classList.contains('title')) return;
   const f = View.opt.free, list = [], compact = body.classList.contains('compact'), tight = compact || body.classList.contains('busy');
-  if (!compact) View.seats.forEach((q, i) => { if (!i || !seatEls[i]) return; const el = seatEls[i]; el._size ??= [el.offsetWidth, el.offsetHeight]; const p = View.toScreen(vec.copy(q.at).setY(2.35)); const [w, h] = el._size, x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), y = Math.max(f.y - 6, Math.min(f.y + f.h - h, p.y - h / 2)); el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`; list.push({ x: x + w / 2, y: y + h / 2, w, h, fixed: true }); });
+  if (!compact) View.seats.forEach((q, i) => { if (!i || !seatEls[i]) return; const el = seatEls[i]; el._size ??= [el.offsetWidth, el.offsetHeight]; const p = View.toScreen(vec.copy(q.at).setY(2.35)); const [w, h] = el._size, x = Math.max(8, Math.min(innerWidth - w - 8, p.x - w / 2)), up = Math.max(f.y - 6, Math.min(f.y + f.h - h, p.y - h / 2)), y = x + w > bar.x - 4 ? Math.max(up, bar.y) : up; move(el, x, y); list.push({ x: x + w / 2, y: y + h / 2, w, h, fixed: true }); });
   for (const [id, el] of tagEls) {
     const b = View.battles.get(id); if (!b) continue; el._size ??= [el.offsetWidth, el.offsetHeight]; const [w, h] = el._size;
     const p = View.toScreen(vec.copy(b.unit.g.position).setY(b.unit.geo.height * b.unit.hull.scale.x + .15)); let y = p.y;
     for (const fl of b.fleets.values()) for (const u of fl.ships) if (!u.busy) { const q = View.toScreen(vec.copy(u.g.position).setY(u.geo.height * u.hull.scale.x)); if (Math.abs(q.x - p.x) < w * .6 + 10) y = Math.min(y, q.y); }
-    list.push({ el, x: p.x, y: Math.max(y, p.y - (compact ? 62 : 90)) - h / 2, w, h });
+    list.push({ el, ship: p, x: p.x, y: Math.max(y, p.y - (compact ? 62 : 90)) - h / 2, w, h });
   }
   const pad = tight ? 4 : 8, keep = t => { if (t.fixed) return; t.x = Math.max(6 + t.w / 2, Math.min(innerWidth - 6 - t.w / 2, t.x)); t.y = Math.max(f.y - 2 + t.h / 2, Math.min(f.y + f.h - t.h / 2, t.y)); }; list.forEach(keep);
   for (let it = 0; it < 14; it++, list.forEach(keep)) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j], ox = (a.w + b.w) / 2 + pad - Math.abs(a.x - b.x), oy = (a.h + b.h) / 2 + pad - Math.abs(a.y - b.y); if (ox <= 0 || oy <= 0) continue;
     const ka = a.fixed ? 0 : b.fixed ? 1 : .5, kb = 1 - ka; if (a.fixed && b.fixed) continue;
-    if (ox < oy) { const d = a.x < b.x ? -ox : ox; a.x += d * ka; b.x -= d * kb; } else { const d = a.y < b.y ? -oy : oy; a.y += d * ka; b.y -= d * kb; }
+    const right = a.x < b.x, end = (t, plus) => !t.fixed && (plus ? t.x + t.w / 2 > innerWidth - 7 : t.x - t.w / 2 < 7), stuck = end(a, !right) || end(b, right); // at the edge of the screen there is only up or down
+    if (ox < oy && !stuck) { const d = right ? -ox : ox; a.x += d * ka; b.x -= d * kb; } else { const d = a.y < b.y ? -oy : oy; a.y += d * ka; b.y -= d * kb; }
   }
   for (const t of list) if (t.el) {
-    const x = t.x - t.w / 2, y = t.y - t.h / 2, q = t.el._at ??= [x, y], k = Math.min(1, dt * 14); q[0] += (x - q[0]) * k; q[1] += (y - q[1]) * k;
-    t.el.style.transform = `translate(${Math.round(q[0])}px,${Math.round(q[1])}px)`;
+    const x = t.x - t.w / 2 - t.ship.x, y = t.y - t.h / 2 - t.ship.y, q = t.el._at ??= [x, y], k = Math.min(1, dt * 14); // eased beside its ship, so it does not trail when the table turns
+    q[0] += (x - q[0]) * k; q[1] += (y - q[1]) * k;
+    move(t.el, t.ship.x + q[0], t.ship.y + q[1]);
   }
 }
 
@@ -165,7 +174,7 @@ function paintMate() {
   box.setAttribute('aria-label', `Bài của ${NM(mate)}: ${s.hands[mate].map(id => cardName(CARDS[id])).join(', ') || 'đã hết'}`);
 }
 let dockH = 0; function paint(fresh) { if (!s) return; paintSeats(); paintMate(); paintHand(fresh); paintStatus(); paintTargets(); paintTags(); const h = $('dock').offsetHeight; if (Math.abs(h - dockH) > 6 && !press?.ghost) { dockH = h; freeSpace(); View.fit(); } }
-function freeSpace() { const compact = body.classList.contains('compact'), top = compact ? (seatEls.length > 1 ? $('rivals').getBoundingClientRect().bottom : 100) + 4 : body.classList.contains('flat') ? 12 : 62; View.opt.free = { x: 4, y: top, w: innerWidth - 8, h: Math.max(120, Math.min($('dock').getBoundingClientRect().top - 2, innerHeight - 90) - top) }; }
+function freeSpace() { const b = [...document.querySelectorAll('#top button')].map(x => x.getBoundingClientRect()).filter(r => r.width); bar = b.length ? { x: Math.min(...b.map(r => r.left)), y: Math.max(...b.map(r => r.bottom)) + 4 } : { x: 1e4, y: 0 }; const compact = body.classList.contains('compact'), top = compact ? (seatEls.length > 1 ? $('rivals').getBoundingClientRect().bottom : 100) + 4 : body.classList.contains('flat') ? 12 : 62; View.opt.free = { x: 4, y: top, w: innerWidth - 8, h: Math.max(120, Math.min($('dock').getBoundingClientRect().top - 2, innerHeight - 90) - top) }; }
 
 let press = null, toastT; function toast(t, bad = true) { const el = $('toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), Math.max(2400, t.length * 55)); if (bad) Sound.play('no'); }
 
@@ -246,7 +255,7 @@ function describe(p, a, before) {
 
 /* ── the game loop ── */
 function setTable() {
-  shown = s.captured.map(E.gold); document.querySelectorAll('.prize').forEach(x => x.remove()); for (const el of tagEls.values()) el.remove(); tagEls.clear(); for (const el of cardEls.values()) el.remove(); cardEls.clear();
+  shown = s.captured.map(E.gold); document.querySelectorAll('.prize').forEach(x => x.remove()); for (const el of tagEls.values()) el._box.remove(); tagEls.clear(); for (const el of cardEls.values()) el.remove(); cardEls.clear();
   body.classList.remove('title'); body.dataset.screen = 'play'; $('over').hidden = $('menu').hidden = true; $('lesson').hidden = true; $('seed-out').textContent = game.seed ?? '';
   View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; resize(); buildSeats(); View.show(s); paint(true); resize(); View.setMode('play');
 }
@@ -492,7 +501,7 @@ async function boot(saved) {
   bar.style.width = '15%'; await Promise.race([Promise.all(['800 40px "Alegreya Sans"', '500 17px "Alegreya Sans"', '600 40px "Grenze Gotisch Variable"'].map(f => document.fonts.load(f, 'Đèn Bão 8'))), new Promise(r => setTimeout(r, 2500))]).catch(() => {}); bar.style.width = '25%'; await new Promise(r => setTimeout(r, 30));
   try { Tex.dress(document.documentElement, Art.materials().woodCanvas); bar.style.width = '45%'; await new Promise(r => setTimeout(r, 30)); View.init($('sea')); } catch (e) { console.error(e); return fail('Trình duyệt này chưa bật WebGL nên không vẽ được cảnh 3D. Hãy thử trình duyệt khác.'); }
   View.hooks.frame = dt => { placeTags(dt); tickClock(); }; View.hooks.sound = (n, ...a) => Sound.play(n, ...a); View.hooks.coin = (p, n) => { shown[p]++; Sound.play('coin', n); for (const q of teamOf(p)) { const el = seatEls[q]?.querySelector('[data-n=gold]'); if (el) { el.textContent = goldOf(q); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } } };
-  View.hooks.prize = (g, at, big) => { const d = document.createElement('b'); d.className = 'prize' + (big ? ' big' : ''); d.textContent = '+' + g; d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; body.append(d); setTimeout(() => d.remove(), (big ? 1700 : 900) / View.opt.speed); };
+  View.hooks.prize = (g, at, big) => { const d = document.createElement('b'); d.className = 'prize' + (big ? ' big' : ''); d.innerHTML = `<i>+${+g}</i>`; d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; body.append(d); setTimeout(() => d.remove(), (big ? 1700 : 900) / View.opt.speed); };
   View.hooks.lost = () => toast('Trình duyệt vừa ngắt cảnh 3D. Tải lại trang để chơi tiếp, ván đã được lưu.');
   applyPrefs(); title(); View.opt.hold = true; await photograph(k => { bar.style.width = 45 + k * 55 + '%'; }); View.opt.hold = false; if (saved?.game?.actions && !saved.tut && !saved.game.online) resume(saved.game); else if (Net.fromUrl()) goOnline(Net.hasSeat(Net.fromUrl()) ? `Đang vào lại phòng ${Net.fromUrl()}…` : undefined); bar.style.width = '100%'; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 600);
 }

@@ -51,7 +51,7 @@ const View = (() => {
     const t = H > W * 1.05, size = pond(t);
     const looks = String(opt.looks || ''); // which doll sits where
     if (world && t === tall && world.n === players && world.looks === looks && Math.abs(Math.log(size[0] / A)) < .06 && Math.abs(Math.log(size[1] / B)) < .06) return fit();
-    tall = t; [A, B] = size;
+    const turned = world && t !== tall; tall = t; [A, B] = size; if (turned) resetCamera(); // a turned phone gets the whole table back in view
     const keep = [...battles.values()], stacks = seats.map(s => s.gold);
     if (world) scene.remove(world.g);
     const g = new T.Group(); world = { g, n: players, looks }; scene.add(g);
@@ -83,7 +83,7 @@ const View = (() => {
   /* ── camera ── fit the table into the space the interface leaves free */
   const eye = { yaw: 0, pitch: .8, zoom: 1, dist: 30, focus: V(0, 0, 0), k: 0, kTo: 0, focusTo: V(0, 0, 0), cur: null, sx: 0, sy: 0, moved: false };
   const home = (t = tall) => ({ yaw: 0, pitch: t ? 1.1 : .88, zoom: 1 });
-  function place(yaw, pitch, dist, target) { cam.position.set(target.x + dist * Math.sin(yaw) * Math.cos(pitch), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(yaw) * Math.cos(pitch)); cam.lookAt(target); }
+  function place(yaw, pitch, dist, target) { cam.position.set(target.x + dist * Math.sin(yaw) * Math.cos(pitch), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(yaw) * Math.cos(pitch)); cam.lookAt(target); cam.updateMatrixWorld(); /* labels ask where things are before the picture is drawn */ }
   function fit() {
     cam.clearViewOffset(); cam.updateProjectionMatrix();
     const h = home(), pts = [], ax = A + margin(tall).x, bz = B + margin(tall).z;
