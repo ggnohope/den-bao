@@ -174,10 +174,10 @@ test('partnership end: a partner without cards sits out, the game ends when a wh
 test('bots cannot see hidden cards: swapping them never changes the choice', () => {
   let compared = 0;
   for (let seed = 1; seed <= 60; seed++) {
-    const teams = seed % 6 === 5, s = E.create({ seed, players: teams ? 6 : 2 + seed % 5, teams }), rand = E.rng(seed);
+    const teams = seed % 6 === 5, s = E.create({ seed, players: teams ? 6 : 2 + seed % 5, teams }), rand = E.rng(seed), T = s.teams;
     while (s.phase !== 'over') {
       E.begin(s); if (s.phase === 'begin') continue;
-      const p = s.turn, alt = structuredClone(s), known = q => E.same(teams, p, q);
+      const p = s.turn, alt = structuredClone(s), known = q => E.same(T, p, q);
       const pool = E.shuffle([...alt.deck, ...alt.hands.flatMap((h, q) => known(q) ? [] : h)], E.rng(seed + s.turns));
       alt.hands = alt.hands.map((h, q) => known(q) ? h : pool.splice(0, h.length)); alt.deck = pool; assert.ok(E.audit(alt));
       for (const l of [0, 1, 2]) { assert.deepEqual(Bots.pick(E.view(s, p), l, E.rng(s.turns)), Bots.pick(E.view(alt, p), l, E.rng(s.turns))); compared++; }

@@ -1,5 +1,5 @@
 # Render Blueprint: Dashboard > New > Blueprint > pick this repo.
-# One Docker web service serves the page; there is no game server.
+# One Docker web service serves both the page and the /ws WebSocket.
 services:
   - type: web
     name: den-bao

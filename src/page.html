@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Đèn Bão</title>
-<meta name="claude:search" content="Đèn Bão is a 3D pirate card game in Vietnamese for one player against one to five bots, alone or in pairs. You float merchant ships on a small carved sea set in a captain's table, attack rivals with pirate ships and capture gold, using Loot-style rules. Painted wooden ships, storm lanterns, night ocean, tutorial, three bot levels. Also: game cướp biển, board game, thẻ bài.">
+<meta name="claude:search" content="Đèn Bão is a 3D pirate card game in Vietnamese for one player against one to five bots, alone or in pairs, or online with friends in a private room. You float merchant ships on a small carved sea set in a captain's table, attack rivals with pirate ships and capture gold, using Loot-style rules. Painted wooden ships, storm lanterns, night ocean, tutorial, three bot levels. Also: game cướp biển, board game, thẻ bài.">
 <meta name="description" content="Game thẻ bài cướp biển 3D: một người đấu 1–5 bot, tự chơi hoặc theo đội, thả thương thuyền, cướp vàng trên sa bàn của thuyền trưởng.">
 <meta name="theme-color" content="#07161c">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307161c'/%3E%3Cpath d='M9 12a7 8 0 0 1 14 0' fill='none' stroke='%23d39a45' stroke-width='2'/%3E%3Cpath d='M11 12h10l2 8-3 5h-8l-3-5z' fill='%23ffc85f'/%3E%3Cpath d='M16 14c3 4 2 7 0 7s-3-3 0-7z' fill='%23b8301b'/%3E%3Cpath d='M9 25h14v4H9z' fill='%238f2d1c'/%3E%3C/svg%3E">
@@ -22,6 +22,7 @@
 
 <header id="top">
   <b class="brand">Đèn Bão</b>
+  <button id="b-chat" class="ico" aria-label="Trò chuyện" aria-expanded="false" hidden><svg><use href="#i-chat"/></svg><i id="unread" hidden></i></button>
   <button id="b-log" class="ico" aria-label="Nhật ký nước đi" aria-expanded="false"><svg><use href="#i-log"/></svg></button>
   <button id="b-speed" class="ico" aria-label="Tốc độ bot" aria-pressed="false"><span>1×</span></button>
   <button id="b-cam" class="ico" aria-label="Về góc nhìn mặc định"><svg><use href="#i-cam"/></svg></button>
@@ -32,8 +33,9 @@
 
 <div id="lesson" hidden><p id="lesson-text" aria-live="polite"></p><div><span id="lesson-dots" aria-hidden="true"></span><button id="lesson-skip" class="link">Bỏ qua hướng dẫn</button><button id="lesson-next" class="main" hidden>Chơi ván đầu tiên</button></div></div>
 <div id="toast" role="status"></div>
+<div id="bubble" aria-hidden="true"></div>
 
-<section id="dock" aria-label="Bài của bạn">
+<section id="dock" aria-label="Bài của bạn"><i id="clock" hidden></i>
   <div id="bar"><div id="me"></div><p id="status" aria-live="polite"></p><button id="b-draw" class="main"></button></div>
   <div id="mate" hidden></div>
   <div id="hand"><div id="fan"></div></div>
@@ -41,7 +43,7 @@
 
 <aside id="log" hidden aria-label="Nhật ký nước đi"><header><h2>Nhật ký</h2><button class="ico" data-close="log" aria-label="Đóng nhật ký"><svg><use href="#i-close"/></svg></button></header><ol id="log-list"></ol></aside>
 
-<main id="start">
+<main id="start" class="screen">
   <h1>Đèn Bão</h1>
   <p class="lead">Thả thương thuyền ra biển, giữ được đến lượt sau thì vàng về tay bạn. Kẻ khác cũng đang nhắm tới.</p>
   <button id="b-resume" class="main wide" hidden></button>
@@ -49,9 +51,33 @@
   <fieldset id="f-teams" hidden><legend>Kiểu chơi 6 người</legend><div class="pick" id="p-teams"></div></fieldset>
   <fieldset><legend>Độ khó</legend><div class="pick" id="p-level"></div></fieldset>
   <div class="go"><button id="b-start" class="main">Nhổ neo</button><button id="b-learn" class="plain">Học chơi trong 1 phút</button></div>
+  <button id="b-online" class="plain wide" hidden>Chơi online với bạn bè</button>
   <details><summary>Chơi lại đúng một ván cũ</summary><label for="seed">Mã ván</label><input id="seed" inputmode="numeric" maxlength="7" placeholder="Để trống để xáo ngẫu nhiên" autocomplete="off"></details>
 </main>
 
+<main id="online" class="screen">
+  <h1>Đèn Bão</h1>
+  <form id="f-room" novalidate>
+    <p id="invited" class="lead"></p>
+    <label for="nick">Tên của bạn</label><input id="nick" maxlength="16" autocomplete="nickname">
+    <button id="b-create" type="button" class="main wide">Tạo phòng mới</button>
+    <label for="code" id="l-code">Hoặc nhập mã phòng bạn bè gửi</label>
+    <div class="join"><input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="VD: K7QMA"><button id="b-join" class="plain">Vào phòng</button></div>
+  </form>
+  <p id="link-state" role="status"></p>
+  <button id="b-solo" class="link">Về chơi một mình</button>
+</main>
+
+<main id="lobby" class="screen">
+  <header><div><p>Phòng</p><h1 id="room-code"></h1></div><button id="b-invite" class="main">Chép link mời</button></header>
+  <input id="invite" readonly aria-label="Link mời bạn bè">
+  <ol id="chairs"></ol>
+  <div id="rules-of-table"><fieldset><legend>Thời gian mỗi lượt</legend><div class="pick" id="p-timer"></div></fieldset><fieldset id="f-pairs"><legend>Kiểu chơi 6 người</legend><div class="pick" id="p-pairs"></div></fieldset></div>
+  <p id="lobby-note" role="status"></p>
+  <div class="go"><button id="b-go" class="main">Nhổ neo</button><button id="b-away" class="plain">Rời phòng</button></div>
+</main>
+
+<aside id="chat" hidden aria-label="Trò chuyện"><header><h2>Trò chuyện</h2><button class="ico" data-close="chat" aria-label="Đóng trò chuyện"><svg><use href="#i-close"/></svg></button></header><ol id="chat-list" aria-live="polite"></ol><div id="phrases"></div><form id="f-chat"><input id="say" maxlength="160" placeholder="Nhắn cả bàn" aria-label="Nhắn cả bàn" autocomplete="off"><button class="plain">Gửi</button></form></aside>
 <div id="menu" class="veil" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="menu-h">
   <header><h2 id="menu-h">Cài đặt</h2><button class="ico" data-close="menu" aria-label="Đóng cài đặt"><svg><use href="#i-close"/></svg></button></header>
   <label class="row" for="s-sound">Âm thanh<input type="checkbox" id="s-sound"></label>
@@ -60,6 +86,7 @@
   <label class="row" for="s-calm">Giảm chuyển động<input type="checkbox" id="s-calm"></label>
   <label class="row" for="s-quality">Chất lượng hình<select id="s-quality"><option value="auto">Tự động</option><option value="high">Cao</option><option value="low">Nhẹ máy</option></select></label>
   <p class="row" id="seed-row">Mã ván<span><output id="seed-out"></output><button id="b-copy" class="link">Sao chép</button></span></p>
+  <div id="people" hidden><h3>Người chơi</h3><ol></ol></div>
   <h3>Luật chơi</h3>
   <ul id="rules"></ul>
   <div class="go"><button id="b-quit" class="plain">Bỏ ván, về màn hình đầu</button></div>
@@ -78,6 +105,8 @@
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4.500V5L8 9.500zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.500v5h4l5 4.500V5L8 9.500zM16.500 9.500l5 5M21.500 9.500l-5 5"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-cards" viewBox="0 0 20 20"><path d="M3 5.500l8-2.500 4.500 12-8 2.800z" fill="currentColor"/></symbol>
   <symbol id="i-hat" viewBox="0 0 32 32"><path d="M2 20c3-1 4-9 14-14 10 5 11 13 14 14-3 5-8 6-14 6S5 25 2 20z" fill="currentColor"/><path d="M5 20.500c6 3 16 3 22 0" fill="none" stroke="#ffc45a" stroke-width="2.400"/></symbol>
@@ -102,6 +131,9 @@
 </script>
 <script id="sound">
 /*SOUND*/
+</script>
+<script id="net">
+/*NET*/
 </script>
 <script id="game">
 /*GAME*/

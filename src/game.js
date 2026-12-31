@@ -4,7 +4,9 @@ const E = Engine, CARDS = E.CARDS, $ = id => document.getElementById(id), body =
 const NAMES = ['Bạn', 'Tư Lửa', 'Bảy Sóng', 'Út Mắm', 'Ba Gió', 'Tám Lưới'], LEVELS = ['Dễ', 'Vừa', 'Khó'];
 // Partnership games: each pair carries a shape, never a colour, so it can't be taken for a pirate faction
 const SHAPES = ['<circle cx="8" cy="8" r="6"/>', '<path d="M8 1l7 7-7 7-7-7z"/>', '<path d="M8 1.500l7 12.500H1z"/>'];
-const shape = p => s?.teams ? `<svg class="team" viewBox="0 0 16 16" aria-hidden="true">${SHAPES[p >> 1]}</svg>` : '';
+const shape = p => s?.teams ? `<svg class="team" viewBox="0 0 16 16" aria-hidden="true">${SHAPES[s.teams[p]]}</svg>` : '';
+const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+let names = NAMES, room = null; // room: what the server last said about ours, null when playing alone
 const ours = p => p !== null && E.same(s.teams, p, 0);
 // Which doll sits at each seat depends on nothing but the seat number, so names stay with their hats
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('denbao.' + k)); } catch { return null; } }, set(k, v) { try { v === null ? localStorage.removeItem('denbao.' + k) : localStorage.setItem('denbao.' + k, JSON.stringify(v)); } catch { /* private mode: play on without saving */ } } };
@@ -15,20 +17,21 @@ let s = null, game = null, run = 0, sel = null, resolveMove = null, shown = [], 
 const emblem = (c, cls = '') => { const f = FACTIONS[c]; return `<svg viewBox="0 0 32 32" class="${cls}"><path d="${f.fill}" fill="currentColor" fill-rule="evenodd" stroke="none"/></svg>`; };
 const pics = {}; // key → data URL of a model portrait, filled at start
 const cardKey = c => `${c.type}${c.value}${c.color}`;
-const face = (p, cls = '') => `<img class="face ${cls}" src="${pics['face' + p] || ''}" alt="" draggable="false">`;
+const face = (p, cls = '', doll = View.opt.looks?.[p] ?? p) => `<img class="face ${cls}" src="${pics['face' + doll] || ''}" alt="" draggable="false">`;
 const art = card => `<img class="art" src="${pics[cardKey(card)] || ''}" alt="" draggable="false">`;
 function photograph(progress) { // every card and every player, taken once
   const jobs = [...new Map(CARDS.map(c => [cardKey(c), c])).values()].map(c => [cardKey(c), [c.type, c.value, c.color], 220, 230]); for (let p = 0; p < NAMES.length; p++) jobs.push(['face' + p, ['face', p], 112, 112]);
   let n = 0; return new Promise(done => jobs.forEach(([k, kind, w, h]) => View.portrait(kind, w, h, url => { pics[k] = url; progress(++n / jobs.length); if (n === jobs.length) done(); })));
 }
-const faction = c => `phe ${FACTIONS[c].name}`, NM = p => NAMES[p];
+const faction = c => `phe ${FACTIONS[c].name}`, NM = p => names[p];
 const cardName = c => c.type === 'merchant' ? `thương thuyền ${c.value} vàng` : c.type === 'pirate' ? `tàu ${FACTIONS[c.color].name} ${c.value}` : c.type === 'captain' ? `thuyền trưởng ${FACTIONS[c.color].name}` : 'đô đốc';
 const ofWhom = b => b.owner ? `của ${NM(b.owner)}` : 'của bạn';
-const side = p => s.teams ? (ours(p) ? 'Đội bạn' : `Đội ${NM(p & ~1)}`) : NM(p);
+const teamOf = p => s.hands.map((_, q) => q).filter(q => E.same(s.teams, p, q)), chairNo = p => (p + (s.base ?? 0)) % s.players;
+const side = p => s.teams ? (ours(p) ? 'Đội bạn' : `Đội ${NM(teamOf(p).sort((a, b) => chairNo(a) - chairNo(b))[0])}`) : NM(p); // named after the same partner on every screen
 
 /* ── seats ── */
-function seatHTML(p) { return `${face(p)}<div><b>${shape(p)}${NM(p)}</b><span title="Lá trên tay"><svg class="n"><use href="#i-cards"/></svg><i data-n="hand"></i></span><span title="Vàng đã thu"><i class="coin"></i><i data-n="gold"></i></span></div>`; }
-let seatEls = []; const goldOf = p => s.teams ? shown[p & ~1] : shown[p]; // partners share one treasure
+function seatHTML(p) { return `${face(p)}<div><b>${shape(p)}${esc(NM(p))}</b><span title="Lá trên tay"><svg class="n"><use href="#i-cards"/></svg><i data-n="hand"></i></span><span title="Vàng đã thu"><i class="coin"></i><i data-n="gold"></i></span></div>`; }
+let seatEls = []; const goldOf = p => teamOf(p).reduce((t, q) => t + shown[q], 0); // partners share one treasure
 function buildSeats() {
   seatEls = s.hands.map((_, p) => { const d = document.createElement('div'); d.className = 'seat'; d.innerHTML = seatHTML(p); return d; });
   $('me').replaceChildren(seatEls[0]); placeSeats();
@@ -37,7 +40,8 @@ function placeSeats() { if (!s) return; const c = body.classList.contains('compa
 function paintSeats() {
   seatEls.forEach((d, p) => {
     d.classList.toggle('on', s.phase !== 'over' && s.turn === p); d.querySelector('[data-n=hand]').textContent = s.hands[p].length; d.querySelector('[data-n=gold]').textContent = goldOf(p);
-    d.setAttribute('aria-label', `${NM(p)}: ${s.hands[p].length} lá trên tay, ${goldOf(p)} vàng${s.teams ? (ours(p) ? ' của đội bạn' : ' của cả đội') : ''}${s.turn === p ? ', đang tới lượt' : ''}`);
+    const away = room?.started && !room.seats[chairNo(p)]?.online; d.classList.toggle('away', !!away);
+    d.setAttribute('aria-label', `${NM(p)}${away ? ' (mất kết nối)' : ''}: ${s.hands[p].length} lá trên tay, ${goldOf(p)} vàng${s.teams ? (ours(p) ? ' của đội bạn' : ' của cả đội') : ''}${s.turn === p ? ', đang tới lượt' : ''}`);
   });
 }
 
@@ -59,14 +63,14 @@ function paintTags() {
     if (!View.battles.has(b.id)) continue;
     let el = tagEls.get(b.id); if (!el) { el = document.createElement('button'); el.className = 'tag'; el.dataset.battle = b.id; tagEls.set(b.id, el); $('tags').append(el); }
     const lead = E.leader(b).player, trump = b.admiral || b.sides.some(x => x.captain);
-    const sides = b.sides.map(x => `<span class="side ${x.player === lead && !(b.admiral && E.leader(b).by === 'admiral') ? 'lead' : ''}" style="--c:${FACTIONS[x.color].hex}">${emblem(x.color)}${E.strength(x)}${x.captain ? '<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>' : ''}${[...new Set(x.by ?? [x.player])].map(q => face(q, 's')).join('')}<small>${side(x.player)}</small></span>`);
+    const sides = b.sides.map(x => `<span class="side ${x.player === lead && !(b.admiral && E.leader(b).by === 'admiral') ? 'lead' : ''}" style="--c:${FACTIONS[x.color].hex}">${emblem(x.color)}${E.strength(x)}${x.captain ? '<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>' : ''}${[...new Set(x.by ?? [x.player])].map(q => face(q, 's')).join('')}<small>${esc(side(x.player))}</small></span>`);
     if (b.admiral) sides.push(`<span class="side ${E.leader(b).by === 'admiral' ? 'lead' : ''}" style="--c:#3b5688"><svg viewBox="0 0 32 32"><use href="#i-star"/></svg>${face(b.owner, 's')}<small>Đô đốc</small></span>`);
     let [cls, text] = fate(b, compact), state = '';
     if (card && mine && card.type !== 'merchant') {
       if (E.blocked(b, 0, card)) state = 'no';
       else { state = 'yes'; const p = preview(b, card); [cls, text] = ours(p) ? ['me', s.teams ? 'Đội bạn dẫn' : 'Bạn dẫn'] : p === null ? ['', 'Thành hòa'] : ['bad', 'Vẫn thua']; }
     }
-    const html = `<span class="head"><span class="gold">${CARDS[b.ship].value}</span><span class="own">${face(b.owner, 's')}<span>${ofWhom(b)}</span></span></span>${sides.length ? `<span class="sides">${sides.join('')}</span>` : ''}<span class="fate ${cls}">${text}</span>`;
+    const html = `<span class="head"><span class="gold">${CARDS[b.ship].value}</span><span class="own">${face(b.owner, 's')}<span>${esc(ofWhom(b))}</span></span></span>${sides.length ? `<span class="sides">${sides.join('')}</span>` : ''}<span class="fate ${cls}">${esc(text)}</span>`;
     if (el._h !== html) { el._h = html; el.innerHTML = html; el._size = null; }
     el.classList.toggle('alone', !b.sides.length && !b.admiral); el.classList.toggle('yes', state === 'yes'); el.classList.toggle('no', state === 'no');
     el.setAttribute('aria-label', `Thương thuyền ${CARDS[b.ship].value} vàng ${ofWhom(b)}. ${b.sides.map(x => `${side(x.player)} ${faction(x.color)} sức mạnh ${E.strength(x)}${x.captain ? ', có thuyền trưởng' : ''}`).join('. ')}${b.admiral ? '. Có đô đốc' : ''}. ${text}.`);
@@ -152,9 +156,9 @@ function paintTargets() {
 // Partners may look at each other's hands
 function paintMate() {
   const box = $('mate'); box.hidden = !s.teams; if (!s.teams) return;
-  const n = new Map(); for (const id of s.hands[1].slice().sort((a, b) => sortKey(CARDS[a]) - sortKey(CARDS[b]))) { const c = CARDS[id], k = cardKey(c); n.set(k, { c, n: (n.get(k)?.n ?? 0) + 1 }); }
-  box.innerHTML = `${face(1, 's')}<b>Bài của ${NM(1)}</b>` + [...n.values()].map(({ c, n }) => `<span class="mini ${c.type}" style="--c:${c.color >= 0 ? FACTIONS[c.color].hex : c.type === 'admiral' ? '#3b5688' : '#fff'}">${c.type === 'merchant' ? c.value + '<i class="coin"></i>' : c.type === 'pirate' ? c.value + emblem(c.color) : c.type === 'captain' ? `<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>${emblem(c.color)}` : '<svg viewBox="0 0 32 32"><use href="#i-star"/></svg>'}${n > 1 ? `<em>×${n}</em>` : ''}</span>`).join('') + (s.hands[1].length ? '' : '<span>đã hết</span>');
-  box.setAttribute('aria-label', `Bài của ${NM(1)}: ${s.hands[1].map(id => cardName(CARDS[id])).join(', ') || 'đã hết'}`);
+  const mate = E.mate(s.teams, 0), n = new Map(); for (const id of s.hands[mate].slice().sort((a, b) => sortKey(CARDS[a]) - sortKey(CARDS[b]))) { const c = CARDS[id], k = cardKey(c); n.set(k, { c, n: (n.get(k)?.n ?? 0) + 1 }); }
+  box.innerHTML = `${face(mate, 's')}<b>Bài của ${esc(NM(mate))}</b>` + [...n.values()].map(({ c, n }) => `<span class="mini ${c.type}" style="--c:${c.color >= 0 ? FACTIONS[c.color].hex : c.type === 'admiral' ? '#3b5688' : '#fff'}">${c.type === 'merchant' ? c.value + '<i class="coin"></i>' : c.type === 'pirate' ? c.value + emblem(c.color) : c.type === 'captain' ? `<svg viewBox="0 0 32 32"><use href="#i-hat"/></svg>${emblem(c.color)}` : '<svg viewBox="0 0 32 32"><use href="#i-star"/></svg>'}${n > 1 ? `<em>×${n}</em>` : ''}</span>`).join('') + (s.hands[mate].length ? '' : '<span>đã hết</span>');
+  box.setAttribute('aria-label', `Bài của ${NM(mate)}: ${s.hands[mate].map(id => cardName(CARDS[id])).join(', ') || 'đã hết'}`);
 }
 let dockH = 0; function paint(fresh) { if (!s) return; paintSeats(); paintMate(); paintHand(fresh); paintStatus(); paintTargets(); paintTags(); const h = $('dock').offsetHeight; if (Math.abs(h - dockH) > 6 && !press?.ghost) { dockH = h; freeSpace(); View.fit(); } }
 function freeSpace() { const compact = body.classList.contains('compact'), top = compact ? (seatEls.length > 1 ? $('rivals').getBoundingClientRect().bottom : 100) + 4 : body.classList.contains('flat') ? 12 : 62; View.opt.free = { x: 4, y: top, w: innerWidth - 8, h: Math.max(120, Math.min($('dock').getBoundingClientRect().top - 2, innerHeight - 90) - top) }; }
@@ -237,37 +241,83 @@ function describe(p, a, before) {
 }
 
 /* ── the game loop ── */
-const save = () => { if (game && !tut) store.set('save', s.phase === 'over' ? null : game); };
+function setTable() {
+  shown = s.captured.map(E.gold); document.querySelectorAll('.prize').forEach(x => x.remove()); for (const el of tagEls.values()) el.remove(); tagEls.clear(); for (const el of cardEls.values()) el.remove(); cardEls.clear();
+  body.classList.remove('title'); body.dataset.screen = 'play'; $('over').hidden = $('menu').hidden = true; $('lesson').hidden = true; $('seed-out').textContent = game.seed ?? '';
+  View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; resize(); buildSeats(); View.show(s); paint(true); resize(); View.setMode('play');
+}
+const save = () => { if (game && !tut && !room) store.set('save', s.phase === 'over' ? null : game); };
 function start(cfg, actions = []) {
-  run++; tut = null; resolveMove = null; sel = null; const seed = cfg.seed; s = E.create({ seed, players: cfg.players, teams: !!cfg.teams, first: cfg.first ?? null, order: cfg.order });
+  leaveOnline(); run++; tut = null; resolveMove = null; sel = null; const seed = cfg.seed; s = E.create({ seed, players: cfg.players, teams: !!cfg.teams, first: cfg.first ?? null, order: cfg.order });
   game = { seed, players: cfg.players, level: cfg.level, teams: !!cfg.teams, actions: [] }; $('log-list').replaceChildren();
   const caught = () => { const caps = E.begin(s); for (const c of caps) log(s.turn, `${side(s.turn)} thu thuyền ${c.gold} vàng`, true); };
   for (const a of actions) { do caught(); while (s.phase === 'begin'); log(s.turn, describe(s.turn, a, s.battles)); E.act(s, a); game.actions.push(a); }
-  shown = s.captured.map(E.gold); document.querySelectorAll('.prize').forEach(x => x.remove()); for (const el of tagEls.values()) el.remove(); tagEls.clear(); for (const el of cardEls.values()) el.remove(); cardEls.clear();
-  body.classList.remove('title'); $('over').hidden = $('menu').hidden = true; $('lesson').hidden = true; $('seed-out').textContent = seed;
-  View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; resize(); buildSeats(); View.show(s); paint(true); resize(); View.setMode('play'); save();
+  setTable(); save();
   return run;
 }
 const later = (ms, r) => View.wait(ms).then(() => { if (r !== run) return new Promise(() => {}); });
+// A turn begins: light the lantern, bring home what was won. caps: [{ battle: { id }, gold }]
+async function arrive(caps, r) {
+  const p = s.turn, mine = ours(p);
+  View.setActive(p); View.setPiles(s.deck.length, s.discard.length); if (p === 0) Sound.play('turn'); paint();
+  if (!caps.length) return;
+  const sum = caps.reduce((t, c) => t + c.gold, 0);
+  for (const c of caps) log(p, `${side(p)} thu thuyền ${c.gold} vàng`, true);
+  $('status').textContent = `${side(p)} thu ${sum} vàng${mine ? '!' : ''}`;
+  await View.capture(caps, p, mine ? 1900 : 640, mine); if (r !== run) return;
+  shown[p] = E.gold(s.captured[p]); paintSeats();
+}
+// A move was made: s is already the table after it
+async function played(p, a, before, r, note = '') {
+  log(p, describe(p, a, before) + note); if (p === 0 && a.t !== 'draw') Sound.play('card');
+  paint(p === 0 && a.t === 'draw'); await showMove(p, a, p ? 520 : 640, !!p); if (r === run) paint();
+}
 async function loop(r) {
   const rand = E.rng(game.seed ^ (s.turns * 7919 + 13));
   while (s.phase !== 'over') {
-    const t0 = performance.now(), caps = E.begin(s), p = s.turn, me = p === 0, bot = !me;
-    View.setActive(p); View.setPiles(s.deck.length, s.discard.length);
-    if (me) Sound.play('turn'); paint();
-    if (caps.length) {
-      const sum = caps.reduce((t, c) => t + c.gold, 0); for (const c of caps) log(p, `${side(p)} thu thuyền ${c.gold} vàng`, true); $('status').textContent = me ? `${side(0)} thu ${sum} vàng!` : `${side(p)} thu ${sum} vàng`;
-      await View.capture(caps, p, me ? 1900 : 640, me); if (r !== run) return; shown[p] = E.gold(s.captured[p]); paintSeats();
-    }
+    const t0 = performance.now(), caps = E.begin(s), p = s.turn, me = p === 0;
+    await arrive(caps, r); if (r !== run) return;
     if (s.phase === 'begin') { await later(150, r); continue; } // a partner without cards sits out
     let a; const before = s.battles.slice();
     if (me) { View.focus(null); if (tut) tut.next(); a = await new Promise(done => { resolveMove = done; paint(); }); if (r !== run) return; }
     else { const t = performance.now(); a = tut ? tut.bot() : Bots.pick(E.view(s, p), game.level, rand); await later(Math.max(20, (caps.length ? 40 : 430) - (performance.now() - t)), r); }
-    log(p, describe(p, a, before)); const handEl = me && a.t !== 'draw'; E.act(s, a); game.actions.push(a); save(); if (handEl) Sound.play('card'); paint(me && a.t === 'draw');
-    await showMove(p, a, bot ? 520 : 640, bot); if (r !== run) return; paint();
-    if (bot) { await later(caps.length ? 20 : 170, r); lastBotMs.push(Math.round(performance.now() - t0)); View.focus(null); }
+    E.act(s, a); game.actions.push(a); save(); await played(p, a, before, r); if (r !== run) return;
+    if (!me) { await later(caps.length ? 20 : 170, r); lastBotMs.push(Math.round(performance.now() - t0)); View.focus(null); }
   }
   finish(r);
+}
+
+/* ── online ── the server plays by the same engine and sends one step at a time; this page only shows them */
+let steps = [], stepped = null, deadline = null, limit = 0;
+function take(m) { s = E.inflate(m.game); deadline = m.left === null || m.left === undefined ? null : performance.now() + m.left; }
+function sitDown(m) { // the whole table: at the start and after a lost connection
+  run++; tut = null; resolveMove = null; sel = null; steps = []; stepped = null; limit = m.timer * 1000; take(m); game = { online: true, actions: [] };
+  const n = s.players; names = s.hands.map((_, p) => p ? room.seats[(p + s.base) % n].name : 'Bạn'); View.opt.looks = s.hands.map((_, p) => (p + s.base) % 6);
+  $('log-list').replaceChildren(); $('over').hidden = true; setTable(); follow(run);
+}
+function myTurn() { if (s.phase !== 'act' || s.turn) return; View.focus(null); resolveMove = a => { Net.send('act', { a }); paint(); }; paint(); }
+async function follow(r) {
+  View.setActive(s.turn); if (s.phase === 'over') return finish(r); myTurn();
+  for (;;) {
+    if (!steps.length) await new Promise(done => { stepped = done; });
+    if (r !== run) return;
+    if (steps.length > 6) { // the page was asleep: show the present
+      const last = steps.at(-1); steps = []; take(last); resolveMove = null; sel = null; shown = s.captured.map(E.gold);
+      View.show(s); View.setMode('play'); View.setActive(s.turn); paint(); if (s.phase === 'over') return finish(r); myTurn(); continue;
+    }
+    const m = steps.shift(), before = s.battles; resolveMove = null; take(m);
+    if (m.kind === 'begin') { await arrive(m.caps.map(c => ({ battle: { id: c.id }, gold: c.gold })), r); if (r !== run) return; if (!steps.length) myTurn(); }
+    else {
+      if (m.p === 0) { sel = null; if (m.auto) toast('Hết giờ, máy vừa đi giúp bạn một lượt.', false); }
+      await played(m.p, m.a, before, r, m.auto ? ' (máy đi giúp)' : ''); if (r !== run) return;
+      View.focus(null); if (s.phase === 'over') return finish(r);
+    }
+  }
+}
+function tickClock() {
+  const c = $('clock'), show = !!room?.started && deadline !== null && s?.phase === 'act'; c.hidden = !show; if (!show) return;
+  const left = Math.max(0, deadline - performance.now()); c.style.transform = `scaleX(${Math.min(1, left / limit)})`; c.classList.toggle('low', left < 10000);
+  if (canMove() && left < 10000) { const t = `Lượt của bạn: còn ${Math.ceil(left / 1000)} giây`; if ($('status').textContent !== t) $('status').textContent = t; }
 }
 async function showMove(p, a, ms, bot) {
   if (s.phase === 'over' && !View.battles.has(a.battle)) return;
@@ -279,11 +329,11 @@ async function showMove(p, a, ms, bot) {
 }
 async function finish(r) {
   paint(); View.setTargets(); await later(900, r); if (tut) return; store.set('save', null);
-  const rows = E.scores(s).sort((x, y) => y.total - x.total || x.player - y.player), who = x => x.members.map(NM).join(' và '), top = Math.max(1, ...rows.map(x => x.won)), win = rows.filter(x => x.winner), mine = rows.find(x => !x.player);
+  const rows = E.scores(s).sort((x, y) => y.total - x.total || x.player - y.player), who = x => x.members.map(NM).join(' và '), top = Math.max(1, ...rows.map(x => x.won)), win = rows.filter(x => x.winner), mine = rows.find(x => x.members.includes(0));
   $('over-h').textContent = mine.winner ? (win.length > 1 ? 'Đồng hạng nhất' : s.teams ? 'Đội bạn thắng' : 'Bạn thắng') : `${side(win[0].player)} thắng`;
-  $('over-p').textContent = mine.winner ? (win.length > 1 ? `${side(0)} và ${win.filter(x => x.player).map(x => side(x.player)).join(', ')} cùng có ${mine.total} điểm.` : `Hơn ${s.teams ? 'đội' : 'người'} thứ hai ${mine.total - rows[1].total} điểm.`) : `${side(0)} kém ${rows[0].total - mine.total} điểm${mine.lost ? `, và mất ${mine.lost} vì thương thuyền còn trên tay` : ''}.`;
-  $('scores').innerHTML = rows.map(x => `<li class="${x.winner ? 'win' : ''}"><div class="faces">${x.members.map(p => face(p)).join('')}</div><div class="d"><b>${who(x)}</b><span>+${x.won} từ ${x.ships} thuyền</span><span class="minus">−${x.lost} trên tay</span></div><span class="t">${x.total < 0 ? '−' + -x.total : x.total}</span><div class="meter"><i class="won" style="width:${Math.max(0, x.won - x.lost) / top * 100}%"></i><i class="lost" style="width:${Math.min(100, x.lost / top * 100)}%"></i></div></li>`).join('');
-  open('over', true); Sound.play(mine.winner ? 'win' : 'lose'); View.setActive(win[0].player);
+  $('over-p').textContent = mine.winner ? (win.length > 1 ? `${side(0)} và ${win.filter(x => x !== mine).map(x => side(x.player)).join(', ')} cùng có ${mine.total} điểm.` : `Hơn ${s.teams ? 'đội' : 'người'} thứ hai ${mine.total - rows[1].total} điểm.`) : `${side(0)} kém ${rows[0].total - mine.total} điểm${mine.lost ? `, và mất ${mine.lost} vì thương thuyền còn trên tay` : ''}.`;
+  $('scores').innerHTML = rows.map(x => `<li class="${x.winner ? 'win' : ''}"><div class="faces">${x.members.map(p => face(p)).join('')}</div><div class="d"><b>${esc(who(x))}</b><span>+${x.won} từ ${x.ships} thuyền</span><span class="minus">−${x.lost} trên tay</span></div><span class="t">${x.total < 0 ? '−' + -x.total : x.total}</span><div class="meter"><i class="won" style="width:${Math.max(0, x.won - x.lost) / top * 100}%"></i><i class="lost" style="width:${Math.min(100, x.lost / top * 100)}%"></i></div></li>`).join('');
+  overButtons(); open('over', true); Sound.play(mine.winner ? 'win' : 'lose'); View.setActive(win[0].player);
 }
 
 /* ── tutorial ── a fixed deal played on the real table */
@@ -311,14 +361,79 @@ function lesson(text, i, n, last) { $('lesson-text').textContent = text; $('less
 const newSeed = () => 1 + Math.floor(Math.random() * 999999);
 function play(seed) { const cfg = { seed: seed || newSeed(), players: prefs.rivals + 1, level: prefs.level, teams: prefs.rivals === 5 && !!prefs.teams }; loop(start(cfg)); }
 function resume(sv) { loop(start(sv, sv.actions)); }
-function title() {
-  run++; tut = null; resolveMove = null; sel = null; s = null; game = null; body.classList.add('title'); $('over').hidden = $('menu').hidden = $('lesson').hidden = $('log').hidden = true; $('b-log').setAttribute('aria-expanded', false);
+function title(screen = 'start') {
+  run++; tut = null; resolveMove = null; sel = null; s = null; game = null; deadline = null; names = NAMES; View.opt.looks = null; body.classList.add('title'); body.dataset.screen = screen; $('over').hidden = $('menu').hidden = $('lesson').hidden = $('log').hidden = $('clock').hidden = true; $('b-log').setAttribute('aria-expanded', false);
   // the picture behind the title: one rich ship, four factions closing in
   const at = E.create({ seed: 5, players: 5 }), c = (t, v, k) => CARDS.find(x => x.type === t && (v == null || x.value === v) && (k == null || x.color === k)).id;
   at.battles = [{ id: 1, ship: c('merchant', 8), owner: 0, admiral: 0, sides: [{ player: 1, color: 0, cards: [c('pirate', 4, 0), c('captain', null, 0)], captain: 1 }, { player: 2, color: 1, cards: [c('pirate', 3, 1)], captain: 0 }, { player: 3, color: 2, cards: [c('pirate', 4, 2)], captain: 0 }, { player: 4, color: 3, cards: [c('pirate', 3, 3)], captain: 0 }] }, { id: 2, ship: c('merchant', 4), owner: 3, admiral: 0, sides: [] }];
   at.captured = [[], [c('merchant', 7)], [c('merchant', 6)], [c('merchant', 5)], [c('merchant', 3)]];
   View.opt.free = { x: 0, y: 0, w: innerWidth, h: innerHeight }; View.show(at); View.setMode('title'); const sv = store.get('save'); $('b-resume').hidden = !sv?.actions?.length; if (sv) $('b-resume').textContent = `Chơi tiếp ván dở ${sv.players} người${sv.teams ? ' theo đội' : ''}, mức ${LEVELS[sv.level]?.toLowerCase()}`; resize();
 }
+function overButtons() {
+  const host = room && room.you === room.host;
+  $('b-same').hidden = !!room; $('b-again').disabled = !!room && !host; $('b-home').textContent = room ? 'Rời phòng' : 'Đổi số người chơi';
+  $('b-again').textContent = !room ? 'Chơi ván mới' : host ? 'Về phòng chờ, chơi tiếp' : 'Chờ chủ phòng mở ván mới';
+}
+
+/* ── rooms ── */
+const ERRORS = {
+  no_room: 'Không tìm thấy phòng này. Kiểm tra lại mã nhé.', room_gone: 'Phòng đã đóng.', room_full: 'Phòng đã đủ 6 người.', busy: 'Máy chủ đang đông, thử lại sau ít phút.',
+  game_started: 'Ván đã bắt đầu nên chưa vào được. Chờ bạn bè chơi xong ván này nhé.', host_only: 'Chỉ chủ phòng làm được việc này.', need_players: 'Cần ít nhất 2 người, tính cả bot.', kicked: 'Chủ phòng đã mời bạn ra khỏi bàn.',
+};
+const TABLE_ERRORS = ['bad_move', 'not_your_turn', 'bad_param', 'not_started'];
+function leaveOnline() { if (!room) return; const playing = room.started && !room.over; room = null; Net.leave(playing); $('b-chat').hidden = $('chat').hidden = true; }
+function goOnline(note) {
+  Net.open(); title('online'); const c = Net.fromUrl(); body.classList.toggle('invited', !!c);
+  $('invited').textContent = note ?? (c ? `Bạn được mời vào phòng ${c}. Ghi tên rồi vào bàn thôi.` : 'Mở một phòng, gửi link cho bạn bè. Ghế trống có thể để bot ngồi.');
+  $('code').value = c || ''; $('nick').value ||= Net.name(); linkState(); if (matchMedia('(hover:hover)').matches) $('nick').focus({ preventScroll: true });
+}
+function linkState(on = Net.live()) {
+  $('link-state').textContent = on ? '' : 'Đang nối tới máy chủ. Lần đầu có thể mất khoảng một phút.'; $('b-create').disabled = $('b-join').disabled = !on;
+  if (room && !on) toast('Mất kết nối, đang nối lại…', false);
+}
+const inviteUrl = () => `${location.origin}${location.pathname}?room=${room.code}`;
+function chair(x, i, host) {
+  if (!x) return `<li class="free"><span>Ghế trống</span>${host ? '<button class="link" data-do="addBot">Thêm bot</button>' : ''}</li>`;
+  const pair = room.settings.teams ? `<svg class="team" viewBox="0 0 16 16">${SHAPES[i >> 1]}</svg>` : '', me = i === room.you, name = esc(x.name);
+  const what = i === room.host ? 'Chủ phòng' : x.bot !== null ? 'Bot' : x.online ? 'Đã vào' : 'Mất kết nối';
+  const levels = x.bot !== null && host ? `<select data-do="botLevel" data-seat="${i}" id="lv-${i}" aria-label="Độ khó của ${name}">${LEVELS.map((t, k) => `<option value="${k}" ${k === x.bot ? 'selected' : ''}>${t}</option>`).join('')}</select>` : '';
+  const up = host && i > 0 && room.settings.teams ? `<button class="ico" data-do="swap" data-seat="${i}" aria-label="Đưa ${name} lên một ghế"><svg><use href="#i-up"/></svg></button>` : '';
+  const out = host && !me ? `<button class="ico" data-do="kick" data-seat="${i}" aria-label="Bỏ ${name} khỏi bàn"><svg><use href="#i-close"/></svg></button>` : '';
+  return `<li class="${x.online ? '' : 'away'}">${face(i, '', i)}<span><b>${pair}${name}${me ? ' (bạn)' : ''}</b><small>${what}</small></span>${levels}${up}${out}</li>`;
+}
+function paintLobby() {
+  const host = room.you === room.host, n = room.seats.length; $('room-code').textContent = room.code; $('invite').value = inviteUrl();
+  $('chairs').innerHTML = Array.from({ length: 6 }, (_, i) => chair(room.seats[i], i, host)).join('');
+  for (const r of document.querySelectorAll('#p-timer input')) { r.checked = +r.value === room.settings.timer; r.disabled = !host; }
+  for (const r of document.querySelectorAll('#p-pairs input')) { r.checked = !!+r.value === room.settings.teams; r.disabled = !host; }
+  $('f-pairs').hidden = n < 6; $('b-go').hidden = !host; $('b-go').disabled = n < 2;
+  $('lobby-note').textContent = n < 2 ? 'Gửi link cho bạn bè, hoặc thêm bot vào ghế trống.' : host ? '' : `Chờ ${room.seats[room.host].name} bắt đầu ván.`;
+}
+let read = 0, told = 0, bubbleT; const PHRASES = ['Chào cả bàn!', 'Nhanh tay lên nào', 'Thuyền đó là của tôi', 'Tha cho tôi lần này', 'Đánh hay quá', 'Ván nữa nhé'];
+function paintChat() {
+  const list = room.chat, last = list.at(-1), line = m => `${face(0, 's', m.seat % 6)}<span><b>${esc(m.name)}</b> ${esc(m.text)}</span>`;
+  $('chat-list').innerHTML = list.map(m => `<li>${line(m)}</li>`).join(''); $('chat-list').scrollTop = 1e6; if (!$('chat').hidden) read = last?.id ?? read;
+  if (last && last.id > read && last.id > told && last.seat !== room.you) { $('bubble').innerHTML = line(last); $('bubble').classList.add('on'); clearTimeout(bubbleT); bubbleT = setTimeout(() => $('bubble').classList.remove('on'), 4500); Sound.play('pick'); }
+  told = last?.id ?? told; const n = list.filter(m => m.id > read && m.seat !== room.you).length; $('unread').hidden = !n; $('unread').textContent = n;
+}
+function paintPeople() {
+  const box = $('people'); box.hidden = !room?.started; if (box.hidden) return; const host = room.you === room.host;
+  box.lastElementChild.innerHTML = room.seats.map((x, i) => `<li>${face(0, 's', i)}<span>${esc(x.name)}${i === room.you ? ' (bạn)' : ''}</span><small>${x.out ? 'Đã ra, máy đi thay' : x.bot !== null ? 'Bot ' + LEVELS[x.bot].toLowerCase() : x.online ? '' : 'Mất kết nối'}</small>${host && i !== room.you && x.bot === null && !x.out ? `<button class="link" data-kick="${i}">Mời ra</button>` : ''}</li>`).join('');
+}
+Object.assign(Net.on, {
+  link: linkState,
+  room(m) {
+    const first = !room, was = room?.started; room = m; if (first) read = told = m.chat.at(-1)?.id ?? 0; $('b-chat').hidden = false;
+    if (!m.started) { if (first || was || body.dataset.screen !== 'lobby') title('lobby'); paintLobby(); }
+    else if (s && game?.online) { names = s.hands.map((_, p) => p ? m.seats[(p + s.base) % s.players].name : 'Bạn'); paintSeats(); overButtons(); paintPeople(); }
+    paintChat();
+  },
+  sync: sitDown,
+  step(m) { if (!game?.online) return; steps.push(m); stepped?.(); stepped = null; },
+  error(code) { if (game?.online && TABLE_ERRORS.includes(code)) { toast('Nước đi không được nhận, bàn vừa được tải lại.'); return Net.send('sync'); } toast(ERRORS[code] ?? 'Có lỗi nhỏ, thử lại nhé.'); if (!room) goOnline(); },
+  gone(why) { room = null; $('b-chat').hidden = $('chat').hidden = true; goOnline(); toast(ERRORS[why] ?? 'Bạn đã rời phòng.'); },
+  replaced() { room = null; $('chat').hidden = true; goOnline('Ghế của bạn vừa được mở ở một tab hoặc máy khác.'); $('link-state').innerHTML = '<button class="main" id="b-here">Chơi tiếp ở đây</button>'; $('b-here').onclick = Net.takeBack; },
+});
 let opener; function open(id, on) { $(id).hidden = !on; if (on) { opener = document.activeElement; $(id).querySelector('button,input')?.focus({ preventScroll: true }); } else opener?.focus?.({ preventScroll: true }); }
 function resize() {
   const flat = innerHeight < 480 && innerWidth > innerHeight * 1.5, compact = !flat && (innerWidth < 900 || innerHeight > innerWidth); body.classList.toggle('compact', compact); body.classList.toggle('flat', flat); placeSeats(); seatEls.forEach(e => { e._size = null; }); tagEls.forEach(e => { e._size = null; }); const w = innerWidth, h = innerHeight;
@@ -336,15 +451,32 @@ function applyPrefs() {
 }
 const toggle = k => () => { prefs[k] = !prefs[k]; applyPrefs(); };
 $('b-sound').onclick = toggle('sound'); $('b-speed').onclick = toggle('fast'); $('s-sound').onchange = toggle('sound'); $('s-fast').onchange = toggle('fast'); $('s-auto').onchange = toggle('auto'); $('s-calm').onchange = toggle('calm'); $('s-quality').onchange = e => { prefs.quality = e.target.value; applyPrefs(); };
-$('b-cam').onclick = () => View.resetCamera(); $('b-menu').onclick = () => { $('seed-row').hidden = $('b-quit').hidden = !game; open('menu', true); }; $('b-log').onclick = () => { const on = $('log').hidden; $('log').hidden = !on; $('b-log').setAttribute('aria-expanded', on); };
-document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { if (b.dataset.close === 'log') $('b-log').click(); else open(b.dataset.close, false); }; });
+$('b-cam').onclick = () => View.resetCamera(); $('b-menu').onclick = () => { $('seed-row').hidden = !game || !!room; $('b-quit').hidden = !game; $('b-quit').textContent = room ? 'Rời bàn, máy đi thay' : 'Bỏ ván, về màn hình đầu'; paintPeople(); open('menu', true); }; $('b-chat').onclick = () => { const on = $('chat').hidden; $('chat').hidden = !on; $('b-chat').setAttribute('aria-expanded', on); if (on) { $('log').hidden = true; $('b-log').setAttribute('aria-expanded', false); $('bubble').classList.remove('on'); if (matchMedia('(hover:hover)').matches) $('say').focus({ preventScroll: true }); } if (room) paintChat(); };
+$('phrases').innerHTML = PHRASES.map(t => `<button type="button">${t}</button>`).join(''); $('phrases').onclick = e => { if (e.target.tagName === 'BUTTON') Net.send('chat', { text: e.target.textContent }); };
+$('f-chat').onsubmit = e => { e.preventDefault(); const t = $('say').value.trim(); if (t && Net.send('chat', { text: t })) $('say').value = ''; };
+$('b-online').hidden = !Net.here; $('b-online').onclick = () => goOnline(); $('b-solo').onclick = () => { history.replaceState(null, '', location.pathname); title(); };
+const nick = () => { const v = $('nick').value.trim(); if (!v) { $('nick').focus(); toast('Ghi tên của bạn trước đã.'); } return v; };
+$('b-create').onclick = () => { const v = nick(); if (v) Net.create(v); };
+$('f-room').onsubmit = e => { e.preventDefault(); const c = $('code').value.trim().toUpperCase(); if (!c) { if (document.activeElement === $('nick')) return $('b-create').click(); $('code').focus(); return toast('Nhập mã phòng gồm 5 ký tự.'); } const v = nick(); if (v) Net.join(c, v); };
+$('b-invite').onclick = async () => {
+  const url = inviteUrl(), done = () => { $('b-invite').textContent = 'Đã chép link'; setTimeout(() => { $('b-invite').textContent = 'Chép link mời'; }, 2000); };
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) try { return await navigator.share({ title: 'Đèn Bão', text: `Vào phòng ${room.code} chơi Đèn Bão nhé`, url }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); done(); } catch { $('invite').select(); if (document.execCommand('copy')) done(); }
+};
+$('chairs').onclick = e => { const b = e.target.closest('button[data-do]'); if (!b) return; const seat = +b.dataset.seat; if (b.dataset.do === 'addBot') Net.send('addBot', { level: prefs.level }); else if (b.dataset.do === 'swap') Net.send('swap', { seat, with: seat - 1 }); else Net.send('kick', { seat }); };
+$('chairs').onchange = e => { if (e.target.dataset.do === 'botLevel') Net.send('botLevel', { seat: +e.target.dataset.seat, level: +e.target.value }); };
+$('people').onclick = e => { if (e.target.dataset.kick) Net.send('kick', { seat: +e.target.dataset.kick }); };
+$('b-go').onclick = () => Net.send('start'); $('b-away').onclick = () => { leaveOnline(); goOnline(); };
+$('b-log').onclick = () => { const on = $('log').hidden; $('chat').hidden = true; $('b-chat').setAttribute('aria-expanded', false); $('log').hidden = !on; $('b-log').setAttribute('aria-expanded', on); };
+document.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => { if (b.dataset.close === 'log') $('b-log').click(); else if (b.dataset.close === 'chat') $('b-chat').click(); else open(b.dataset.close, false); }; });
 $('menu').onclick = e => { if (e.target === $('menu')) open('menu', false); };
 $('b-copy').onclick = () => navigator.clipboard.writeText(String(game.seed)).then(() => { $('b-copy').textContent = 'Đã sao chép'; setTimeout(() => { $('b-copy').textContent = 'Sao chép'; }, 1500); }).catch(() => toast('Không sao chép được. Hãy ghi lại mã này.'));
 $('b-start').onclick = () => play(parseInt($('seed').value.replace(/\D/g, ''), 10) || 0); $('b-learn').onclick = learn; $('b-resume').onclick = () => { const sv = store.get('save'); if (sv) resume(sv); };
-$('b-again').onclick = () => play(); $('b-same').onclick = () => { const g = game; loop(start({ seed: g.seed, players: g.players, level: g.level, teams: g.teams })); }; $('b-home').onclick = $('b-quit').onclick = title; $('lesson-skip').onclick = title; $('lesson-next').onclick = () => play();
+$('b-again').onclick = () => { if (room) Net.send('restart'); else play(); }; $('b-same').onclick = () => { const g = game; loop(start({ seed: g.seed, players: g.players, level: g.level, teams: g.teams })); }; $('b-home').onclick = $('b-quit').onclick = () => { leaveOnline(); title(); }; $('lesson-skip').onclick = () => title(); $('lesson-next').onclick = () => play();
 const radios = (box, key, items) => { $(box).innerHTML = items.map(([v, t]) => `<label><input type="radio" name="${key}" id="${key}-${v}" value="${v}" ${prefs[key] === v ? 'checked' : ''}><span>${t}</span></label>`).join(''); $(box).onchange = e => { prefs[key] = +e.target.value; applyPrefs(); }; };
 radios('p-rivals', 'rivals', [1, 2, 3, 4, 5].map(n => [n, n < 4 ? n + 1 : `${n + 1}<small>mở rộng</small>`])); radios('p-teams', 'teams', [[0, 'Mỗi người tự chơi'], [1, 'Theo đội 3 × 2']]);
-const sixSeats = () => { $('f-teams').hidden = prefs.rivals !== 5; }; $('p-rivals').addEventListener('change', sixSeats); sixSeats(); radios('p-level', 'level', LEVELS.map((t, i) => [i, t]));
+const sixSeats = () => { $('f-teams').hidden = prefs.rivals !== 5; }; $('p-rivals').addEventListener('change', sixSeats); sixSeats(); for (const [box, name, items] of [['p-timer', 'timer', [[0, 'Thong thả'], [30, '30 giây'], [45, '45 giây'], [60, '60 giây']]], ['p-pairs', 'pairs', [[0, 'Mỗi người tự chơi'], [1, 'Theo đội 3 × 2']]]]) { $(box).innerHTML = items.map(([v, t]) => `<label><input type="radio" name="${name}" id="${name}-${v}" value="${v}"><span>${t}</span></label>`).join(''); $(box).onchange = e => Net.send('settings', name === 'timer' ? { timer: +e.target.value } : { teams: e.target.value === '1' }); }
+radios('p-level', 'level', LEVELS.map((t, i) => [i, t]));
 $('rules').innerHTML = ['Đầu lượt, bạn thu mọi thương thuyền mà bạn đang dẫn đầu, và thuyền của bạn nếu chưa ai tấn công.', 'Sau đó làm đúng một việc: rút bài, thả thương thuyền, đánh tàu hải tặc, đặt thuyền trưởng hoặc đô đốc.', 'Mỗi người dùng một phe cho mỗi thương thuyền, không trùng phe người khác. Sức mạnh là tổng các tàu cùng phe.', 'Thuyền trưởng cần tàu cùng phe của bạn đã có ở đó. Đô đốc chỉ bảo vệ thuyền của bạn. Cả hai thắng mọi tàu thường; lá đặt sau cùng thắng.', 'Hòa thì thuyền ở lại trên biển đến khi có người vượt lên.', 'Hết chồng rút thì chỉ đánh hoặc bỏ một lá, không được bỏ thương thuyền. Ván kết thúc khi có người hết bài.', 'Điểm là vàng thu được trừ vàng trên thương thuyền còn trên tay.', 'Bàn 6 người theo đội: hai người ngồi cạnh nhau là một đội, xem được bài của nhau, dùng chung một phe ở mỗi trận và chung kho vàng. Người đi trước trong đội thu thuyền cho cả hai. Đô đốc bảo vệ được thuyền của đồng đội. Ván kết thúc khi cả hai người của một đội hết bài.'].map(t => `<li>${t}</li>`).join('');
 addEventListener('pointerdown', Sound.wake, { capture: true }); addEventListener('keydown', Sound.wake, { capture: true });
 
@@ -354,10 +486,10 @@ async function boot(saved) {
   if (!window.THREE) return fail('Không tải được thư viện 3D. Hãy kiểm tra mạng rồi tải lại trang.');
   bar.style.width = '15%'; await Promise.race([Promise.all(['800 40px "Alegreya Sans"', '500 17px "Alegreya Sans"', '600 40px "Grenze Gotisch Variable"'].map(f => document.fonts.load(f, 'Đèn Bão 8'))), new Promise(r => setTimeout(r, 2500))]).catch(() => {}); bar.style.width = '25%'; await new Promise(r => setTimeout(r, 30));
   try { Tex.dress(document.documentElement, Art.materials().woodCanvas); bar.style.width = '45%'; await new Promise(r => setTimeout(r, 30)); View.init($('sea')); } catch (e) { console.error(e); return fail('Trình duyệt này chưa bật WebGL nên không vẽ được cảnh 3D. Hãy thử trình duyệt khác.'); }
-  View.hooks.frame = placeTags; View.hooks.sound = (n, ...a) => Sound.play(n, ...a); View.hooks.coin = (p, n) => { shown[p]++; Sound.play('coin', n); for (const q of s.teams ? [p, p + 1] : [p]) { const el = seatEls[q]?.querySelector('[data-n=gold]'); if (el) { el.textContent = goldOf(q); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } } };
+  View.hooks.frame = dt => { placeTags(dt); tickClock(); }; View.hooks.sound = (n, ...a) => Sound.play(n, ...a); View.hooks.coin = (p, n) => { shown[p]++; Sound.play('coin', n); for (const q of teamOf(p)) { const el = seatEls[q]?.querySelector('[data-n=gold]'); if (el) { el.textContent = goldOf(q); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); } } };
   View.hooks.prize = (g, at, big) => { const d = document.createElement('b'); d.className = 'prize' + (big ? ' big' : ''); d.textContent = '+' + g; d.style.left = at.x + 'px'; d.style.top = at.y + 'px'; body.append(d); setTimeout(() => d.remove(), (big ? 1700 : 900) / View.opt.speed); };
   View.hooks.lost = () => toast('Trình duyệt vừa ngắt cảnh 3D. Tải lại trang để chơi tiếp, ván đã được lưu.');
-  applyPrefs(); title(); View.opt.hold = true; await photograph(k => { bar.style.width = 45 + k * 55 + '%'; }); View.opt.hold = false; if (saved?.game?.actions && !saved.tut) resume(saved.game); bar.style.width = '100%'; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 600);
+  applyPrefs(); title(); View.opt.hold = true; await photograph(k => { bar.style.width = 45 + k * 55 + '%'; }); View.opt.hold = false; if (saved?.game?.actions && !saved.tut && !saved.game.online) resume(saved.game); else if (Net.fromUrl()) goOnline(Net.hasSeat(Net.fromUrl()) ? `Đang vào lại phòng ${Net.fromUrl()}…` : undefined); bar.style.width = '100%'; $('load').classList.add('done'); setTimeout(() => $('load').remove(), 600);
 }
 const hot = window.claude?.hot; hot?.snapshot?.(() => (game && s?.phase !== 'over' ? { game, tut: !!tut } : {}));
 hot?.ready ? hot.ready(boot) : boot(hot?.data);

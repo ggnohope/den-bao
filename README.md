@@ -1,6 +1,7 @@
 # Đèn Bão (Storm Lantern)
 
-A 3D pirate card game in the browser for one person against 1 to 5 computer players, alone or in three pairs. Put merchant ships to sea on a
+A 3D pirate card game in the browser, alone against 1 to 5 computer players or online with friends in a private room,
+with six at the table also in three pairs. Put merchant ships to sea on a
 small carved ocean set into a captain's table, attack the others, and still be ahead when your turn comes round. The
 storm lantern beside a player lights up when it is their turn. The page speaks Vietnamese.
 
@@ -14,17 +15,17 @@ are our own. This is a private fan project, not affiliated with or endorsed by t
 Needs Node 22.
 
 ```bash
+npm install
 npm start            # builds dist/index.html and serves it on http://localhost:8080
 ```
 
-The page needs no server of its own: `dist/index.html` also opens from disk. It loads Three.js and two fonts from
-jsDelivr. Or run it like Render does: `docker build -t den-bao . && docker run -p 8080:8080 den-bao`.
+`dist/index.html` also opens from disk, for playing alone. The page loads Three.js and two fonts from jsDelivr. Or run it like Render does: `docker build -t den-bao . && docker run -p 8080:8080 den-bao`.
 
 ## Deploy
 
-Every push to `main` runs `.github/workflows/ci.yml`: the rule tests, 1,500 bot games, then whole games in Chrome against
-the Docker image at desktop, tablet and phone size. Only when that is green does Render build and publish it
-(`render.yaml`: Docker, free plan, Singapore). Screenshots of each run are attached to the workflow.
+Every push to `main` runs `.github/workflows/ci.yml`: the rule and room tests, 1,500 bot games, then whole games in Chrome
+against the Docker image at desktop, tablet and phone size, one of them online between two browsers. Only when that is green does Render build and publish it
+(`render.yaml`: Docker, free plan, Singapore). Online rooms live in memory, so a new deploy ends running games. Screenshots of each run are attached to the workflow.
 
 ## How it is built
 
@@ -38,16 +39,20 @@ the Docker image at desktop, tablet and phone size. Only when that is green does
 | `src/art.js` | Ships, dolls, lanterns, table and sea |
 | `src/view.js` | The 3D table: layout, camera, animation, card pictures taken from the models |
 | `src/sound.js` | Synthesised sound |
-| `src/game.js` | Turns, hand, labels, tutorial, saving |
+| `src/net.js` | The socket: reconnecting, stored seats |
+| `src/game.js` | Turns, hand, labels, tutorial, rooms, saving |
+| `server/` | Page, socket and rooms, on the same `engine.js` and `bots.js` |
 
-`docs/rules.md` has the rules exactly as the engine plays them.
+`docs/rules.md` has the rules exactly as the engine plays them, `docs/online.md` the messages between page and server, and
+`docs/design.md` the look: colours, type, materials, pieces, layout.
 
 ## Tests
 
 ```bash
 npm install
-npm test             # rules, secrecy of hidden cards, 1,500 games
+npm test             # rules, rooms, secrecy of hidden cards, 1,500 games
 npm run play         # one whole game in Chrome with real clicks and drags (set CHROME if it is not in /usr/bin)
+npm run online       # two browsers at one online table, from the invite link to the result
 npm run levels       # how the three bot levels do against each other
 ```
 

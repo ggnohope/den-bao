@@ -1,7 +1,8 @@
 /* ───────────── LUẬT CHƠI ─────────────
    Pure rules: no DOM, no Three.js, no Math.random. Runs in the page and in Node.
    Turn = begin(state) → captures, then act(state, action) → exactly one action.
-   In partnership games seats 0+1, 2+3 and 4+5 play as teams; the first of each pair collects for both. */
+   In partnership games state.teams is [0,0,1,1,2,2]: neighbours play together and the first of each pair
+   collects for both. The server and the page both run this file. */
 globalThis.Engine = (() => {
   const COLORS = 4;
   const CARDS = [];
@@ -32,7 +33,8 @@ globalThis.Engine = (() => {
     return list;
   }
 
-  const same = (teams, p, q) => p === q || (!!teams && p >> 1 === q >> 1);
+  const same = (teams, p, q) => p === q || (!!teams && teams[p] === teams[q]);
+  const mate = (teams, p) => teams ? teams.findIndex((t, q) => q !== p && t === teams[p]) : -1;
 
   // order (optional): card ids, first card dealt first. Used by the tutorial and the tests.
   function create({ seed = 1, players = 2, teams = false, first = null, order = null }) {
@@ -42,9 +44,9 @@ globalThis.Engine = (() => {
     const deck = order ? order.slice() : shuffle(CARDS.map(c => c.id), rand);
     const hands = Array.from({ length: players }, () => deck.splice(0, 6));
     let start = first ?? Math.floor(rand() * players);
-    if (teams) start &= ~1; // the first of a pair opens
+    if (teams) start -= start % 2; // the first of a pair opens
     return {
-      seed, players, teams: !!teams, deck, hands,
+      seed, players, teams: teams ? [0, 0, 1, 1, 2, 2] : null, deck, hands,
       captured: hands.map(() => []), discard: [], battles: [],
       turn: (start + players - 1) % players, // begin() moves on to `start`
       phase: 'begin', stamp: 0, turns: 0, nextBattle: 1,
@@ -105,7 +107,7 @@ globalThis.Engine = (() => {
     if (s.phase !== 'begin') throw new Error('begin() in phase ' + s.phase);
     s.turn = (s.turn + 1) % s.players;
     s.turns++;
-    const p = s.turn, collects = !s.teams || p % 2 === 0;
+    const p = s.turn, collects = !s.teams || s.teams.indexOf(s.teams[p]) === p;
     const won = collects ? s.battles.filter(b => { const l = leader(b).player; return l !== null && same(s.teams, l, p); }) : [];
     for (const b of won) {
       s.captured[p].push(b.ship);
@@ -154,7 +156,7 @@ globalThis.Engine = (() => {
     }
     s.phase = 'begin';
     const out = q => !s.hands[q].length;
-    if (!s.deck.length && s.hands.some((_, q) => out(q) && (!s.teams || out(q ^ 1)))) finish(s);
+    if (!s.deck.length && s.hands.some((_, q) => out(q) && (!s.teams || out(mate(s.teams, q))))) finish(s);
   }
 
   function finish(s) {
@@ -170,7 +172,7 @@ globalThis.Engine = (() => {
   const gold = ids => ids.reduce((sum, id) => sum + (CARDS[id].type === 'merchant' ? CARDS[id].value : 0), 0);
   // One row per player, or per team in a partnership game
   function scores(s) {
-    const groups = s.teams ? [[0, 1], [2, 3], [4, 5]] : s.hands.map((_, p) => [p]);
+    const seats = s.hands.map((_, p) => p), groups = s.teams ? [...new Set(s.teams)].map(t => seats.filter(p => s.teams[p] === t)) : seats.map(p => [p]);
     const rows = groups.map(members => {
       const won = gold(members.flatMap(p => s.captured[p])), lost = gold(members.flatMap(p => s.hands[p]));
       return { player: members[0], members, won, lost, total: won - lost, ships: members.reduce((n, p) => n + s.captured[p].length, 0) };
@@ -190,11 +192,24 @@ globalThis.Engine = (() => {
   // What the player in seat p can know. Bots get this and nothing else. Partners may look at each other's hands.
   function view(s, p) {
     return JSON.parse(JSON.stringify({
-      me: p, players: s.players, teams: s.teams, hand: s.hands[p], mateHand: s.teams ? s.hands[p ^ 1] : [], handSizes: s.hands.map(h => h.length),
+      me: p, players: s.players, teams: s.teams, hand: s.hands[p], mateHand: s.teams ? s.hands[mate(s.teams, p)] : [], handSizes: s.hands.map(h => h.length),
       deckSize: s.deck.length, battles: s.battles, discard: s.discard, captured: s.captured,
       actions: s.turn === p ? legal(s) : [],
     }));
   }
 
-  return { CARDS, COLORS, ADMIRAL, same, rng, shuffle, create, begin, act, legal, blocked, leader, strength, sideOf, scores, gold, audit, view };
+  // The table as the player in seat p may see it, turned so that p sits in seat 0. This is what the server sends.
+  function seen(s, p) {
+    const n = s.players, turn = q => (q - p + n) % n, back = q => (q + p) % n, seats = Array.from({ length: n }, (_, q) => back(q)), open = q => s.phase === 'over' || same(s.teams, p, q);
+    const teams = s.teams && seats.map(q => s.teams[q]);
+    return JSON.parse(JSON.stringify({
+      base: p, players: n, teams, deck: s.deck.length, discard: s.discard.length, hands: seats.map(q => (open(q) ? s.hands[q] : s.hands[q].length)), captured: seats.map(q => s.captured[q]),
+      battles: s.battles.map(b => ({ ...b, owner: turn(b.owner), teams, sides: b.sides.map(x => ({ ...x, player: turn(x.player), by: x.by.map(turn) })) })), turn: turn(s.turn), phase: s.phase, turns: s.turns,
+    }));
+  }
+  // Back into the shape the page works with: hidden cards become empty places
+  const blank = v => (Array.isArray(v) ? v : Array(v).fill(null));
+  const inflate = v => ({ ...v, deck: blank(v.deck), discard: blank(v.discard), hands: v.hands.map(blank) });
+
+  return { CARDS, COLORS, ADMIRAL, same, mate, seen, inflate, rng, shuffle, create, begin, act, legal, blocked, leader, strength, sideOf, scores, gold, audit, view };
 })();

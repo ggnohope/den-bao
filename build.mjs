@@ -4,7 +4,7 @@ import fs from 'node:fs';
 const read = f => fs.readFileSync(new URL('src/' + f, import.meta.url), 'utf8').trimEnd();
 const parts = {
   STYLE: 'style.css', ENGINE: 'engine.js', BOTS: 'bots.js', TEXTURE: 'texture.js',
-  ART: 'art.js', VIEW: 'view.js', SOUND: 'sound.js', GAME: 'game.js',
+  ART: 'art.js', VIEW: 'view.js', SOUND: 'sound.js', NET: 'net.js', GAME: 'game.js',
 };
 
 let page = read('page.html');

@@ -3,7 +3,7 @@
 const View = (() => {
   const T = THREE, TOP = Art.TOP, { clamp, mix, waterHeight: water, waterUniforms: wave } = Art, TAU = Math.PI * 2, V = (x, y, z) => new T.Vector3(x, y, z);
   let gl, scene, cam, el, world, W = 1, H = 1, A = 9, B = 5.6, S = 1.2, tall = false, players = 0, teams = false, key, lamp, piles = {};
-  const opt = { speed: 1, reduced: false, auto: true, quality: 'auto', free: { x: 0, y: 0, w: 1, h: 1 } };
+  const opt = { looks: null, speed: 1, reduced: false, auto: true, quality: 'auto', free: { x: 0, y: 0, w: 1, h: 1 } };
   const seats = [], battles = new Map(), units = new Set(), hooks = { frame: null };
   let tweens = [], active = -1, mode = 'title';
 
@@ -49,11 +49,12 @@ const View = (() => {
   function layout() {
     W = innerWidth; H = innerHeight; gl.setSize(W, H, false); cam.aspect = W / H;
     const t = H > W * 1.05, size = pond(t);
-    if (world && t === tall && world.n === players && Math.abs(Math.log(size[0] / A)) < .06 && Math.abs(Math.log(size[1] / B)) < .06) return fit();
+    const looks = String(opt.looks || ''); // which doll sits where
+    if (world && t === tall && world.n === players && world.looks === looks && Math.abs(Math.log(size[0] / A)) < .06 && Math.abs(Math.log(size[1] / B)) < .06) return fit();
     tall = t; [A, B] = size;
     const keep = [...battles.values()], stacks = seats.map(s => s.gold);
     if (world) scene.remove(world.g);
-    const g = new T.Group(); world = { g, n: players }; scene.add(g);
+    const g = new T.Group(); world = { g, n: players, looks }; scene.add(g);
     const padX = tall ? 2.7 : 3.4, padZ = 3;
     g.add(Art.table(A, B, padX, padZ, tall)); const s = Art.sea(A, B); s.material.envMap = hooks.env; s.material.envMapIntensity = .6; g.add(s);
     key.position.set(-6.5, 13, 5.5); const c = key.shadow.camera, r = Math.max(A, B) + 2.6; c.left = -r; c.right = r; c.top = r; c.bottom = -r; c.near = 2; c.far = 34; c.updateProjectionMatrix();
@@ -62,7 +63,7 @@ const View = (() => {
     angles.forEach((deg, i) => {
       const a = deg * Math.PI / 180, q = Art.rimAt(A, B, a), out = V(q.nx, 0, q.nz), side = V(-out.z, 0, out.x);
       const at = V(q.x, TOP, q.z).addScaledVector(out, 1.62);
-      const doll = new T.Mesh(Art.doll(DOLLS[i]), Art.peg); doll.castShadow = doll.receiveShadow = true; doll.scale.setScalar(1.3); doll.position.copy(at); doll.rotation.y = i ? Math.atan2(-at.x * .5, 6 - at.z) : Math.PI;
+      const doll = new T.Mesh(Art.doll(DOLLS[opt.looks?.[i] ?? i]), Art.peg); doll.castShadow = doll.receiveShadow = true; doll.scale.setScalar(1.3); doll.position.copy(at); doll.rotation.y = i ? Math.atan2(-at.x * .5, 6 - at.z) : Math.PI;
       const lan = Art.lantern(); lan.g.position.copy(at).addScaledVector(side, (i ? -1 : 1) * .86); lan.g.scale.setScalar(1.1);
       g.add(doll, lan.g); seats.push({ i, a, out, side: side.clone().multiplyScalar(i ? 1 : -1), at, doll, lan, gold: stacks[i] || 0 });
     });
@@ -74,9 +75,8 @@ const View = (() => {
     setPiles(piles.n?.[0] ?? 0, piles.n?.[1] ?? 0);
     // the table was rebuilt (rotated phone, resized window): move every piece onto the new one
     for (const u of units) g.add(u.g); for (const c of coins) if (c.seat) c.seat = seats[c.seat.i];
-    settle();
+    fit(); settle();
     for (const u of units) if (!u.busy) { u.g.position.copy(u.to); u.h = u.hTo; }
-    fit();
   }
   function setPiles(deck, drop) { piles.n = [deck, drop]; for (const [m, n] of [[piles.deck, deck], [piles.drop, drop]]) if (m) { m.visible = n > 0; m.scale.y = Math.max(.02, n * .014); m.position.y = TOP + m.scale.y / 2; } }
 
@@ -164,9 +164,13 @@ const View = (() => {
   function cells(n) {
     const w = 2 * A * .86, h = 2 * B * .84; let best;
     for (let c = 1; c <= n; c++) { const r = Math.ceil(n / c), k = Math.min(w / c, h / r * 1.18); if (!best || k > best.k) best = { k, r }; }
-    const out = []; let widest = 1;
-    for (let i = 0; i < best.r; i++) { const m = Math.round((i + 1) * n / best.r) - Math.round(i * n / best.r); widest = Math.max(widest, m); for (let j = 0; j < m; j++) out.push(V(w * ((j + .5) / m - .5), 0, h * ((i + .5) / best.r - .5) + (tall ? .25 : .35))); }
-    return { out, size: clamp(Math.min(w / widest, h / best.r * 1.2) / 3.9, .86, tall ? 1.5 : 1.46) };
+    // Rows are spread evenly on the screen, not on the water: the far side looks shorter. Each row keeps room for masts and a label above the ship.
+    let widest = 1; for (let i = 0; i < best.r; i++) widest = Math.max(widest, Math.round((i + 1) * n / best.r) - Math.round(i * n / best.r));
+    const size = clamp(Math.min(w / widest, h / best.r * 1.2) / 3.9, .86, tall ? 1.5 : 1.46), p = home().pitch, sin = Math.sin(p), cos = Math.cos(p), d = eye.dist;
+    const seen = z => z * sin / (d - z * cos), back = y => y * d / (sin + y * cos), top = seen(-B * .95), low = seen(B * .9), label = (n > (tall ? 1 : 3) ? 36 : 56) * Math.tan(cam.fov * Math.PI / 360) * 2 / H, head = Math.min((low - top) / best.r * .32, (size * 1.9 * cos / d + label) / 2);
+    const out = [];
+    for (let i = 0; i < best.r; i++) { const m = Math.round((i + 1) * n / best.r) - Math.round(i * n / best.r), z = back(top + (low - top) * (i + .5) / best.r + head); for (let j = 0; j < m; j++) out.push(V(w * ((j + .5) / m - .5), 0, z)); }
+    return { out, size };
   }
   function plan(extra) { // extra: owner of a ship about to be launched
     const list = [...battles.values()].filter(b => !b.leaving).map(b => ({ b, at: b.slot, w: b.slot ? 1 : 0, seat: seats[b.owner].at })); if (extra !== undefined) list.push({ b: null, at: null, w: 0, seat: seats[extra].at });
@@ -185,7 +189,7 @@ const View = (() => {
     if (list.length > 1) for (let it = 0; it < 24; it++) for (let i = 0; i < list.length; i++) { const p = list[i], q = list[(i + 1) % list.length]; let d = q.a - p.a; while (d <= 0) d += TAU; if (list.length === 2 && d > Math.PI) continue; if (d < gap) { p.a -= (gap - d) / 2; q.a += (gap - d) / 2; } }
     for (const f of list) f.ships.forEach((u, i) => {
       const n = f.ships.length, row = Math.floor(i / 2), last = n % 2 && i === n - 1, lat = (last ? 0 : (i % 2 ? .42 : -.42)) * S, rad = b.L * .5 + .56 * S + row * .84 * S;
-      const p = V(c.x + Math.cos(f.a) * rad - Math.sin(f.a) * lat, 0, c.z + Math.sin(f.a) * rad + Math.cos(f.a) * lat), e = Math.pow(Art.edge(p.x, p.z, A, B), 1 / 3.4); if (e > .92) { p.x *= .92 / e; p.z *= .92 / e; }
+      const p = V(c.x + Math.cos(f.a) * rad - Math.sin(f.a) * lat, 0, c.z + (Math.sin(f.a) * rad + Math.cos(f.a) * lat) * .84), e = Math.pow(Art.edge(p.x, p.z, A, B), 1 / 3.4); if (e > .92) { p.x *= .92 / e; p.z *= .92 / e; }
       u.to.copy(p); u.hTo = headingTo(c.x - p.x, c.z - p.z);
     });
   }

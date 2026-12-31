@@ -58,8 +58,8 @@ const { s, ms } = await page.evaluate(() => ({ s: JSON.parse(JSON.stringify(denB
 await browser.close();
 ms.sort((x, y) => x - y);
 const median = ms[ms.length >> 1];
-console.log({ size: `${width}x${height}`, players: +rivals + 1, teams: s.teams, turns: s.turns, moves, kinds, retries, scores: E.scores(s).map(x => x.total), botTurnMs: { median, max: ms.at(-1) } });
+console.log({ size: `${width}x${height}`, players: +rivals + 1, teams: !!s.teams, turns: s.turns, moves, kinds, retries, scores: E.scores(s).map(x => x.total), botTurnMs: { median, max: ms.at(-1) } });
 if (!E.audit(s)) throw new Error('cards lost');
-if (s.players !== +rivals + 1 || s.teams !== !!teams) throw new Error('the page started another kind of game');
+if (s.players !== +rivals + 1 || !!s.teams !== !!teams) throw new Error('the page started another kind of game');
 if (median > 1500) throw new Error(`bot turns take ${median} ms, the limit is 1500`);
 if (errors.length) throw new Error('the page reported errors:\n' + errors.join('\n'));

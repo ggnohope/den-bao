@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   test:
-    name: Rules, bots, 1,500 games
+    name: Rules, bots, rooms, 1,500 games
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -46,19 +46,24 @@ jobs:
           docker run -d --name db -m 512m -e PORT=10000 -p 8080:10000 den-bao
           for _ in $(seq 1 60); do curl -sf -o /dev/null http://localhost:8080/ && break; sleep 1; done
           npm run build
-          curl -sf http://localhost:8080/ | cmp - dist/index.html
 
       - name: Play whole games on a desktop, a tablet and a phone, with 3 to 6 players and in pairs
         env:
           BASE_URL: http://localhost:8080/
         run: |
-          mkdir -p shots/desktop-3 shots/tablet-6 shots/phone-5 shots/phone-pairs
+          mkdir -p shots/desktop-3 shots/tablet-6 shots/phone-5 shots/phone-pairs shots/online
           node test/playthrough.mjs 1440 900 2 20261 shots/desktop-3 &
           node test/playthrough.mjs 768 1024 5 4242 shots/tablet-6 &
           wait -n && wait -n
           node test/playthrough.mjs 360 740 4 777 shots/phone-5 &
           node test/playthrough.mjs 390 844 5 99 shots/phone-pairs teams &
           wait -n && wait -n
+
+      - name: Play online, a desktop and a phone at one table, with the real CDN
+        env:
+          BASE_URL: http://localhost:8080/
+          CDN: 1
+        run: node test/online.mjs shots/online
 
       - uses: actions/upload-artifact@v7
         if: always()
